@@ -14,26 +14,42 @@ Settings:
 
       - RegexString: \tERR\t
         ForegroundColor: Red
+        DarkForegroundColor: "#FFFF6B6B" #the ErrorText color of the dark theme palette
 
       - RegexString: \Werror\W
         ForegroundColor: Red
+        DarkForegroundColor: "#FFFF6B6B"
 
       - RegexString: \tIMP\t
         ForegroundColor: DarkRed
+        DarkForegroundColor: "#FF7FAFE0" #the IconAccent color of the dark theme palette
 
       - RegexString: \tWRN\t
         ForegroundColor: Chocolate
+        DarkForegroundColor: "#FFA08A55" #the ToggleGoldBorder color of the dark theme palette
 
       - RegexString: \tDBG\t
         ForegroundColor: Gray
+        DarkForegroundColor: "#FFC8C8C8" #the PopupMutedText color of the dark theme palette
 
       - RegexString: (?i)fatal
         BackgroundColor: "#FFCD5C5C"
+        DarkBackgroundColor: "#FF5A2B2B" #the dark red of the fatal background in the dark theme
 
   ViewSettings:
     # BigLine: prune|break
     BigLine: prune
     BigLineSize: 4096
+    # Application theme. An unknown name falls back to Light.
+    Theme: Light
+
+  CorrelationSettings:
+    # Enables or disables the correlation rules.
+    Enabled: true
+    # Folder with Sigma rule files (*.yaml and *.yml). Subfolders are read too.
+    # A relative path is relative to the directory of the application.
+    # An empty value uses the folder rules in the data directory of the application.
+    # RulesFolder: rules
   LogFormats:
     - Regex: ^(?<Time>\d{4}-\d{2}-\d{2}\s[^\s]+)\s+(?<Level>[^\s]+)\s+(?<Thread>[^\s]+)\s+(?<Component>[^\s]+)\s+(?<Message>.*)
       IndexedFields:
@@ -58,15 +74,13 @@ Settings:
       Transformations:
         - lic\t\[ContentImp\.cpp.*\].*"TicketBody".*"(?'Base64DecodeFormatJson'[\w]+==)"
     # LogGrok logs
-    # 00:07:08.703	10144	0x1	INF	DocumentContainer	Start loading C:\Traces\producttraces (65)\KAV.21.3.7.290_01.26_15.43_4824.SRV.log
-    - Regex: ^(?'Time'\d{2}\:\d{2}\:\d{2}\.\d{3})\t(?'Thread'0x[0-9a-fA-F]+)\t(?'Severity'\w+)\t(?'Component'[^\t]+\t)?(?'Message'.*)
+    - Regex: ^(?'Time'\d{2}\:\d{2}\:\d{2}\.\d{3})\t(?'Process'\d+)\t(?'Thread'0x[0-9a-fA-F]+)\t(?'Severity'\w+)\t(?'Component'[^\t]+\t)?(?'Message'.*)
       IndexedFields:
         - Process
         - Thread
         - Severity
         - Component
     # TestRun logs
-    # 18:14:53.667	[4720-16]	INF	KL.KsnMock.Client.Responses.KsnResponseRegistrator`1+<>c__DisplayClass5_0	"[df42b713] Receive packet for GrpcKsnMock.Ksn_Protocol_FileReputation_ObjectRequest, body: { ""Requests"": [ { ""HashType"": 1, ""ServiceMask"": ""23"", ""FileHash"": ""ooWVtba5z5Yjgv/snVQq+g=="" } ] }"	
     - Regex: ^(?'time'\d{2}\:\d{2}\:\d{2}\.\d{3})\t(?'process_thread'\[\d+-\d+\])\t(?'severity'\w+)?\t(?:[\w|\d]+\.)*(?'component'[^-\s]+)\t(?'message'.*)
       IndexedFields:
         - process_thread

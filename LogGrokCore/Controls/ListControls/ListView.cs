@@ -55,7 +55,7 @@ namespace LogGrokCore.Controls.ListControls
                     args.CanExecute = GetSelectedIndices().Any();
                     args.Handled = true;
                 }));
-            ScheduleResetColumnsWidth();
+            Loaded += OnLoaded;
         }
 
         public void UpdateReadonlySelectedItems(IEnumerable<int> selectedIndices)
@@ -63,7 +63,7 @@ namespace LogGrokCore.Controls.ListControls
             ReadonlySelectedItems =
                 selectedIndices
                     .Where(index => index < Items.Count && index >= 0)
-                    .Select(index => Items[index]).ToList();
+                    .Select(index => Items[index]);
         }
 
         public void PrepareItemContainer(ListViewItem container, object item)
@@ -113,6 +113,12 @@ namespace LogGrokCore.Controls.ListControls
         {
             base.OnItemsChanged(e);
 
+            if (Items.Count == 0)
+            {
+                _previousItemCount = 0;
+                return;
+            }
+
             var panel = GetPanel();
             if (_previousItemCount == 0 && Items.Count > 0 && panel != null)
             {
@@ -154,6 +160,17 @@ namespace LogGrokCore.Controls.ListControls
             // Disable Text search
         }
 
+        private void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            Loaded -= OnLoaded;
+            _ = GetPanel();
+            if (!_headerAdjusted && _previousItemCount == 0 && Items.Count > 0)
+            {
+                ScheduleResetColumnsWidth();
+                _previousItemCount = Items.Count;
+            }
+        }
+
         // ad hoc 
         // TODO redo columns tuning
         private async void ScheduleMandatoryRemeasure()
@@ -172,12 +189,15 @@ namespace LogGrokCore.Controls.ListControls
         {
             var itemsCount = Items.Count;
             var panel = GetPanel();
-            
-            if (!_headerAdjusted && itemsCount > _previousItemCount && panel != null)
+
+            if (itemsCount == 0)
+            {
+                _previousItemCount = 0;
+            }
+            else if (!_headerAdjusted && itemsCount > _previousItemCount && panel != null)
             {
                 ScheduleResetColumnsWidth();
                 _previousItemCount = itemsCount;
-
             }
             _panel?.InvalidateMeasure();
         }
@@ -221,7 +241,7 @@ namespace LogGrokCore.Controls.ListControls
                 if (View is not System.Windows.Controls.GridView gridView || GetPanel() is not { } panel ||
                     Items.Count <= 0)
                 {
-                    ScheduleResetColumnsWidth();
+                    _previousItemCount = 0;
                     return;
                 }
 

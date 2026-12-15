@@ -10,19 +10,23 @@ namespace LogGrokCore
 {
     internal static class LogMetaInformationProvider
     {
-        private const int ProbeSizeLines = 256;
-        private const int ProbeSizeBytes = 1024 * 1024;
+        private const int ProbeSizeLines = 100;
+        private const int ProbeSizeBytes = 64 * 1024;
         private const double DetectThreshold = 0.05;
 
         public static LogMetaInformation GetLogMetaInformation(string fileName,
-            IEnumerable<LogFormat> logFormats)
+            IEnumerable<LogFormat> logFormats) =>
+            GetLogMetaInformation(fileName, logFormats, ArrayPool<byte>.Shared);
+
+        internal static LogMetaInformation GetLogMetaInformation(string fileName,
+            IEnumerable<LogFormat> logFormats, ArrayPool<byte> arrayPool)
         {
             var metas = logFormats
                 .Select(m => new LogMetaInformation(m));   
 
             Dictionary<(string fileName, byte mask), IReadOnlyList<string>> cache = new();
             var bestFitter = metas
-                .Select(meta => (meta, ratio: GetRatio(meta, fileName, cache)))
+                .Select(meta => (meta, ratio: GetRatio(meta, fileName, cache, arrayPool)))
                 .OrderByDescending(m => m.ratio)
                 .Where(m => m.ratio > DetectThreshold)
                 .Select(m => m.meta)
@@ -32,29 +36,15 @@ namespace LogGrokCore
         }
 
         private static double GetRatio(LogMetaInformation logMetaInformation, string fileName, 
-            Dictionary<(string fileName, byte mask), IReadOnlyList<string>> cache)
+            Dictionary<(string fileName, byte mask), IReadOnlyList<string>> cache,
+            ArrayPool<byte> arrayPool)
         {
             var regex = new Regex(logMetaInformation.LineRegex);
-
-            IEnumerable<string> ReadLines(string file, byte xorMask)
-            {
-                var logFile = new LogFile(file, xorMask);
-                using var fileStream =  logFile.OpenForSequentialRead();
-                var buffer = ArrayPool<byte>.Shared.Rent(ProbeSizeBytes);
-                var bytesRead = fileStream.Read(buffer.AsSpan());
-                using var memoryStream = new MemoryStream(buffer, 0, bytesRead);
-                using var streamReader = new StreamReader(memoryStream);
-                while (!streamReader.EndOfStream)
-                {
-                    yield return streamReader.ReadLine()!;
-                }
-                ArrayPool<byte>.Shared.Return(buffer);
-            }
 
             var fileAndMask = (fileName, logMetaInformation.XorMask);
             if (!cache.TryGetValue(fileAndMask, out var sourceLines))
             {
-                sourceLines = ReadLines(fileAndMask.fileName, fileAndMask.XorMask).Take(ProbeSizeLines).ToList();
+                sourceLines = ReadLines(fileAndMask.fileName, fileAndMask.XorMask, arrayPool);
                 cache.Add(fileAndMask, sourceLines);
             }
 
@@ -66,6 +56,36 @@ namespace LogGrokCore
 
             if (matched + unmatched == 0) return 0;
             return (double) matched / (matched + unmatched);
+        }
+
+        private static IReadOnlyList<string> ReadLines(string file, byte xorMask, ArrayPool<byte> arrayPool)
+        {
+            using var logFile = new LogFile(file, xorMask);
+            using var fileStream = logFile.OpenForSequentialRead();
+            var buffer = arrayPool.Rent(ProbeSizeBytes);
+            try
+            {
+                var bytesRead = fileStream.Read(buffer.AsSpan(0, ProbeSizeBytes));
+                using var memoryStream = new MemoryStream(buffer, 0, bytesRead);
+                using var streamReader = new StreamReader(memoryStream);
+                var lines = new List<string>(ProbeSizeLines);
+                for (var i = 0; i < ProbeSizeLines; i++)
+                {
+                    var line = streamReader.ReadLine();
+                    if (line == null)
+                    {
+                        break;
+                    }
+
+                    lines.Add(line);
+                }
+
+                return lines;
+            }
+            finally
+            {
+                arrayPool.Return(buffer);
+            }
         }
     }
 }

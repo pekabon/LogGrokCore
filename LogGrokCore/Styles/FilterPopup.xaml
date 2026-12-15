@@ -10,6 +10,7 @@
         <ResourceDictionary Source="pack://application:,,,/MahApps.Metro;component/styles/controls.xaml" />
         <ResourceDictionary Source="pack://application:,,,/MahApps.Metro;component/styles/fonts.xaml"/>
         <ResourceDictionary Source="ResizablePopupContent.xaml"/>
+        <ResourceDictionary Source="Controls.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
     <DataTemplate x:Key="FilterPopup" DataType="local:FilterViewModel">
@@ -31,10 +32,15 @@
                             Command="{x:Static logGrokCore:RoutedCommands.Cancel}"
                             CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Popup}}" />
             </filterPopup:ResizablePopup.InputBindings>
-            <Border BorderBrush="LightGray" BorderThickness="1">
-                <Grid Background="White">
+            <!-- The card of the popup: the clip follows the border,
+                 so the radius is the radius 8 minus the border thickness 1. -->
+            <Border Background="{DynamicResource CardBackground}"
+                    BorderBrush="{DynamicResource CardBorder}"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                <mah:ClipBorder CornerRadius="7">
                     <AdornerDecorator>
-                        <Grid Margin="4">
+                        <Grid Margin="8">
                             <Grid.Resources>
                                 <CollectionViewSource x:Key="ElementsCollectionViewSource" Source="{Binding Elements}">
                                     <CollectionViewSource.SortDescriptions>
@@ -55,7 +61,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBox x:Name="FilterTextBox"
                                      Grid.ColumnSpan="3"
-                                     Margin="10, 10, 10, 0"
+                                     Margin="0, 0, 0, 8"
                                      Text="{Binding TextFilter,
                                                             UpdateSourceTrigger=PropertyChanged}"
                                      controls:RoutedCommandBehavior.RoutedCommandToCommandBinding="{controls:RoutedCommandToCommandBinding 
@@ -90,14 +96,14 @@
                             </TextBox>
                             <Button Grid.Row="1"
                                     Grid.Column="0"
-                                    Margin="10, 10, 5, 0"
+                                    Margin="0, 0, 8, 8"
                                     Command="{Binding SelectAllCommand}"
                                     CommandParameter="{Binding Items,
                                                                        ElementName=ListBox}"
                                     Content="Select All" />
                             <Button Grid.Row="1"
                                     Grid.Column="1"
-                                    Margin="10, 10, 5, 0"
+                                    Margin="0, 0, 8, 8"
                                     Command="{Binding DeselectAllCommand}"
                                     CommandParameter="{Binding Items,
                                                                        ElementName=ListBox}"
@@ -105,7 +111,7 @@
                             <Button Grid.Row="2"
                                     Grid.Column="0"
                                     Grid.ColumnSpan="2"
-                                    Margin="10, 10, 5, 0"
+                                    Margin="0, 0, 8, 8"
                                     Command="{Binding SelectOnlySearchResultsCommand}"
                                     CommandParameter="{Binding Items,
                                                                        ElementName=ListBox}"
@@ -114,8 +120,6 @@
                                      Grid.Column="0"
                                      Grid.Row="3"
                                      Grid.ColumnSpan="4"
-                                     Margin="10"
-                                     ItemContainerStyle="{StaticResource MahApps.Styles.ListBoxItem}"
                                      HorizontalContentAlignment="Stretch"
                                      ItemsSource="{Binding 
                                         Source={StaticResource ElementsCollectionViewSource}}"
@@ -139,7 +143,7 @@
                                                                    Margin="0,0,5,0"
                                                                    HorizontalAlignment="Right"
                                                                    FontStyle="Italic"
-                                                                   Foreground="Gray"
+                                                                   Foreground="{DynamicResource PopupMutedText}"
                                                                    Text="{Binding Percent}" />
                                                     </Grid>
                                                 </DataTemplate><!--
@@ -169,7 +173,7 @@
                                                             Margin="0,0,5,0"
                                                             HorizontalAlignment="Right"
                                                             FontStyle="Italic"
-                                                            Foreground="Gray"
+                                                            Foreground="{DynamicResource PopupMutedText}"
                                                             Text="{Binding Percent}" />
                                                             </Grid>
                                                             </DataTemplate>
@@ -181,7 +185,7 @@
                             </ListBox>
                         </Grid>
                     </AdornerDecorator>
-                </Grid>
+                </mah:ClipBorder>
             </Border>
         </filterPopup:ResizablePopup>
     </DataTemplate>

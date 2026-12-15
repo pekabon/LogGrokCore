@@ -8,12 +8,16 @@
                     xmlns:listControls="clr-namespace:LogGrokCore.Controls.ListControls"
                     mc:Ignorable="d">
 
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Controls.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+
     <localControls:IsNullToVisibilityConverter x:Key="IsNullToVisibilityConverter"/>
     <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
     <InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" />
     <Style x:Key="FilterContextMenuItem"
            TargetType="MenuItem"
-           BasedOn="{StaticResource MahApps.Styles.MenuItem}"
+           BasedOn="{StaticResource {x:Type MenuItem}}"
            d:DataContext="{d:DesignInstance Type=logGrokCore:LogViewModel, IsDesignTimeCreatable=False}">
         <Style.Triggers>
             <DataTrigger Binding="{Binding RelativeSource={RelativeSource Self}, Path=ItemsSource}"

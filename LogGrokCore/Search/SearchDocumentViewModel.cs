@@ -132,6 +132,8 @@ namespace LogGrokCore.Search
         
         public void Dispose()
         {
+            _filterSettings.ExclusionsChanged -= UpdateLines;
+
             lock (_cancellationTokenSourceLock)
             {
                 _currentSearchCancellationTokenSource?.Cancel();

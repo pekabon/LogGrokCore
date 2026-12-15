@@ -14,7 +14,7 @@ namespace LogGrokCore.Data
         public (long offset, int length) GetLine(int index)
         {
             Debug.Assert(index < Count);
-            lock (_lineStarts)
+            lock (_lock)
             {
                 var lineStart = _lineStarts[index];
                 if (index < _lineStarts.Count - 1)
@@ -28,7 +28,7 @@ namespace LogGrokCore.Data
 
         public void Fetch(int start, Span<(long offset, int length)> values)
         {
-            lock (_lineStarts)
+            lock (_lock)
             {
                 var lineStartsEnumerable = _lineStarts.GetEnumerableFromIndex(start);
                 using var enumerator = lineStartsEnumerable.GetEnumerator();
@@ -92,7 +92,7 @@ namespace LogGrokCore.Data
         {
             get
             {
-                lock (_lineStarts)
+                lock (_lock)
                     return (_lastLineLength, _lineStarts.Count) switch
                         {
                             (_, 0) => 0,
@@ -104,7 +104,7 @@ namespace LogGrokCore.Data
 
         public int Add(long lineStart)
         {
-            lock (_lineStarts)
+            lock (_lock)
             {
                 var lineNum = _lineStarts.Count;
                 _lineStarts.Add(lineStart);
@@ -114,11 +114,20 @@ namespace LogGrokCore.Data
 
         public void Finish(int lastLength)
         {
-            _lastLineLength = lastLength;
+            lock (_lock)
+                _lastLineLength = lastLength;
         }
-        
-        public bool IsFinished => _lastLineLength.HasValue;
 
+        public bool IsFinished
+        {
+            get
+            {
+                lock (_lock)
+                    return _lastLineLength.HasValue;
+            }
+        }
+
+        private readonly Lock _lock = new();
         private readonly IndexTree<long, LongsLeaf> _lineStarts 
             = new(16, l => new LongsLeaf(l, 0));
         private int? _lastLineLength;

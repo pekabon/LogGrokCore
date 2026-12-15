@@ -7,5 +7,7 @@ namespace LogGrokCore.Data
         void AddLineData(long offset, Span<byte> lineData);
 
         void CompleteAdding(long totalBytesRead);
+
+        void Cancel();
     }
 }

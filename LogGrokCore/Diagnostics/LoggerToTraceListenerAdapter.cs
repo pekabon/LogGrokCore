@@ -1,5 +1,4 @@
-﻿using System;
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Linq;
 using System.Text;
 
@@ -54,10 +53,6 @@ namespace LogGrokCore.Diagnostics
 
         public override void Flush()
         {
-            if (_message.Length != 0)
-            {
-                Console.WriteLine(string.Empty);
-            }
         }
 
         public override void Fail(string? message, string? _)

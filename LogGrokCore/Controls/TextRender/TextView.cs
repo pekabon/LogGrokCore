@@ -46,7 +46,7 @@ public class TextView : Control, IClippingRectChangesAware
 
     private UIElementCollection? _children;
 
-    private static readonly Brush OutlineBrush = Brushes.Gray;
+    private Brush OutlineBrush => TryFindResource("FoldGuide") as Brush ?? Brushes.Gray;
     private readonly TextControl _textControl;
     private GuideLinesControl? _guideLinesControl;
     

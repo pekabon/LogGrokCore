@@ -1,0 +1,28 @@
+﻿<mahapps:MetroWindow x:Class="LogGrokCore.Settings.SettingsWindow"
+                     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                     xmlns:mahapps="http://metro.mahapps.com/winfx/xaml/controls"
+                     xmlns:settings="clr-namespace:LogGrokCore.Settings"
+                     mc:Ignorable="d"
+                     d:DataContext="{d:DesignInstance Type=settings:SettingsViewModel, IsDesignTimeCreatable=False}"
+                     Title="Settings"
+                     Width="820"
+                     Height="560"
+                     MinWidth="680"
+                     MinHeight="420"
+                     ShowInTaskbar="False"
+                     WindowStartupLocation="CenterOwner">
+    <mahapps:MetroWindow.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/MahApps.Metro;component/styles/controls.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/LogGrokCore;component/Styles/Controls.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/LogGrokCore;component/Styles/SettingsViewTemplate.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </mahapps:MetroWindow.Resources>
+    <!-- The implicit template of the view model draws the content. -->
+    <ContentControl Content="{Binding}" />
+</mahapps:MetroWindow>

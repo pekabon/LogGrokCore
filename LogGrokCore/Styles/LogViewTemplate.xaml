@@ -16,6 +16,8 @@
         <ResourceDictionary Source="LogViewContextMenu.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
+    <localControls:IsNullToVisibilityConverter x:Key="IsNullToVisibilityConverter" />
+
     <DataTemplate x:Key="LogViewTemplate" DataType="local:LogViewModel">
         <Grid localControls:RoutedCommandBehavior.RoutedCommandToCommandBinding= "{localControls:RoutedCommandToCommandBinding 
                 RoutedCommand={x:Static local:RoutedCommands.ClearFilters}, 
@@ -29,6 +31,10 @@
                 HorizontalAlignment="Stretch"
                 Value="{Binding Progress}"
                 Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}" />
+            <Label
+                Content="{Binding LoadError}"
+                Foreground="{DynamicResource ErrorText}"
+                Visibility="{Binding LoadError, Converter={StaticResource IsNullToVisibilityConverter}}" />
             <listControls:ListView Grid.Row="1" ItemsSource="{Binding Lines}"
                                     SelectionMode="Extended"
                                     ReadonlySelectedItems="{Binding SelectedItems,

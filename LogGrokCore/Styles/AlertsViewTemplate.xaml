@@ -1,0 +1,316 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                    xmlns:alerts="clr-namespace:LogGrokCore.Alerts"
+                    mc:Ignorable="d">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/MahApps.Metro;component/styles/controls.xaml" />
+        <ResourceDictionary Source="Controls.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+    <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
+    <!-- The color of the level: the trigger on the level text chooses the brush of the palette.
+         The style serves the bar of the line and the dot of each event row. -->
+    <Style x:Key="LevelFill" TargetType="{x:Type Shape}">
+        <Setter Property="Fill" Value="{DynamicResource LevelInformational}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Level}" Value="critical">
+                <Setter Property="Fill" Value="{DynamicResource LevelCritical}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Level}" Value="high">
+                <Setter Property="Fill" Value="{DynamicResource LevelHigh}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Level}" Value="medium">
+                <Setter Property="Fill" Value="{DynamicResource LevelMedium}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Level}" Value="low">
+                <Setter Property="Fill" Value="{DynamicResource LevelLow}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <!-- The color of the level on a text: the triggers of LevelFill on Foreground.
+         The style serves the time of the trigger on the line of the alert. -->
+    <Style x:Key="LevelText" TargetType="{x:Type TextBlock}">
+        <Setter Property="Foreground" Value="{DynamicResource LevelInformational}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Level}" Value="critical">
+                <Setter Property="Foreground" Value="{DynamicResource LevelCritical}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Level}" Value="high">
+                <Setter Property="Foreground" Value="{DynamicResource LevelHigh}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Level}" Value="medium">
+                <Setter Property="Foreground" Value="{DynamicResource LevelMedium}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Level}" Value="low">
+                <Setter Property="Foreground" Value="{DynamicResource LevelLow}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <!-- The line of an alert: no selection highlight and no hover fill. -->
+    <Style x:Key="AlertItemContainerStyle" TargetType="{x:Type ListBoxItem}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ListBoxItem}">
+                    <Border Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
+                        <ContentPresenter Margin="{TemplateBinding Padding}"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <DataTemplate DataType="{x:Type alerts:AlertsViewModel}">
+        <Grid Margin="12,8,12,12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <!-- The toolbar: the count of the alerts at the left, the run of the rules at the right.
+                 The run works on the document of the current tab. -->
+            <DockPanel Grid.Row="0" LastChildFill="False">
+                <TextBlock DockPanel.Dock="Left"
+                           VerticalAlignment="Center"
+                           Text="{Binding Alerts.Count, Mode=OneWay, StringFormat='Alerts: {0}'}" />
+                <Button DockPanel.Dock="Right"
+                        Command="{Binding DataContext.CurrentDocument.RunCorrelationCommand,
+                                          RelativeSource={RelativeSource AncestorType={x:Type Window}}}">
+                    <!-- The auto-run does the run after the load: the button hides then. -->
+                    <Button.Style>
+                        <Style TargetType="{x:Type Button}" BasedOn="{StaticResource Button.Accent}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsAutoRun}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <StackPanel Orientation="Horizontal">
+                        <!-- The icon Play: a triangle in the foreground of the button. -->
+                        <Path Data="M 0,0 L 0,12 L 10,6 Z"
+                              Width="10" Height="10" Stretch="Uniform"
+                              VerticalAlignment="Center"
+                              Fill="{Binding Foreground,
+                                             RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
+                        <TextBlock Text="Run rules" Margin="6,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </DockPanel>
+            <!-- The progress of the run: a line of 3 px under the toolbar. -->
+            <ProgressBar Grid.Row="1" Margin="0,6,0,0"
+                         Minimum="0" Maximum="100" Height="3"
+                         Value="{Binding Progress, Mode=OneWay}"
+                         Visibility="{Binding IsRunning,
+                                              Converter={StaticResource BooleanToVisibilityConverter}}" />
+            <!-- The errors of the last completed run: a card with a button Dismiss. -->
+            <Border Grid.Row="2" Margin="0,10,0,0">
+                <Border.Style>
+                    <Style TargetType="{x:Type Border}" BasedOn="{StaticResource Card}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Errors.Count}" Value="0">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <DockPanel LastChildFill="False">
+                    <ItemsControl DockPanel.Dock="Left" VerticalAlignment="Center"
+                                  ItemsSource="{Binding Errors}"
+                                  Foreground="{DynamicResource ErrorText}" />
+                    <Button DockPanel.Dock="Right" Content="Dismiss"
+                            VerticalAlignment="Center"
+                            Style="{DynamicResource Button.Outline}"
+                            Command="{Binding DismissErrorsCommand}" />
+                </DockPanel>
+            </Border>
+            <!-- The alerts: one line per alert, the events of an alert under its line. -->
+            <ListBox Grid.Row="3" Margin="0,10,0,0"
+                     ItemsSource="{Binding Alerts}"
+                     ItemContainerStyle="{StaticResource AlertItemContainerStyle}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     VirtualizingStackPanel.IsVirtualizing="True"
+                     VirtualizingStackPanel.VirtualizationMode="Recycling">
+                <ListBox.Style>
+                    <Style TargetType="{x:Type ListBox}" BasedOn="{StaticResource {x:Type ListBox}}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Alerts.Count}" Value="0">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ListBox.Style>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel>
+                            <!-- The line of the alert: the box of the toggle, the bar of the level,
+                                 the title, the count in parentheses, and the time of the trigger. -->
+                            <DockPanel LastChildFill="False" Margin="0,2">
+                                <Button DockPanel.Dock="Left"
+                                        VerticalAlignment="Center"
+                                        Style="{DynamicResource Button.Icon}"
+                                        Command="{Binding ToggleCommand}"
+                                        ToolTip="Show or hide the events of the alert">
+                                    <!-- The box of the toggle: a plus when closed, a minus when open.
+                                         The box does not move between the two states. -->
+                                    <Border Width="16" Height="16"
+                                            BorderThickness="1"
+                                            BorderBrush="{DynamicResource ControlBorder}"
+                                            CornerRadius="3">
+                                        <Grid Width="8" Height="8"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Path Data="M 4,0 L 4,8 M 0,4 L 8,4"
+                                                  Width="8" Height="8"
+                                                  StrokeThickness="1"
+                                                  Stroke="{DynamicResource MahApps.Brushes.ThemeForeground}">
+                                                <Path.Style>
+                                                    <Style TargetType="{x:Type Path}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Path.Style>
+                                            </Path>
+                                            <Path Data="M 0,4 L 8,4"
+                                                  Width="8" Height="8"
+                                                  StrokeThickness="1"
+                                                  Stroke="{DynamicResource MahApps.Brushes.ThemeForeground}">
+                                                <Path.Style>
+                                                    <Style TargetType="{x:Type Path}">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Path.Style>
+                                            </Path>
+                                        </Grid>
+                                    </Border>
+                                </Button>
+                                <Rectangle DockPanel.Dock="Left"
+                                           Width="3" Height="16" RadiusX="1.5" RadiusY="1.5"
+                                           Margin="2,0,8,0" VerticalAlignment="Center"
+                                           Style="{StaticResource LevelFill}" />
+                                <TextBlock DockPanel.Dock="Left"
+                                           Text="{Binding Title}" FontWeight="SemiBold"
+                                           VerticalAlignment="Center" />
+                                <TextBlock DockPanel.Dock="Left"
+                                           Text="{Binding Count, Mode=OneWay, StringFormat='({0})'}"
+                                           Margin="6,0,0,0" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextSecondary}" />
+                                <TextBlock DockPanel.Dock="Right"
+                                           Margin="8,0,0,0" VerticalAlignment="Center"
+                                           Text="{Binding TriggeredAtText, Mode=OneWay}"
+                                           Style="{StaticResource LevelText}" />
+                            </DockPanel>
+                            <!-- The events of the alert: a guide line, a dot of the level, and the
+                                 text of the line. A click, a double click, and the Enter key go to
+                                 that line. Up and Down move the current event. -->
+                            <StackPanel Visibility="{Binding IsExpanded,
+                                                             Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <ListBox ItemsSource="{Binding Events}"
+                                         SelectedItem="{Binding CurrentEvent, Mode=TwoWay}"
+                                         Background="Transparent"
+                                         BorderThickness="0"
+                                         Padding="0"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="{x:Type ListBoxItem}" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                            <Setter Property="Padding" Value="0" />
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.InputBindings>
+                                        <KeyBinding Key="Enter"
+                                                    Command="{Binding ActivateCommand}"
+                                                    CommandParameter="{Binding CurrentEvent}" />
+                                    </ListBox.InputBindings>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <ContentControl Focusable="True" MinHeight="28">
+                                                <ContentControl.InputBindings>
+                                                    <MouseBinding MouseAction="LeftDoubleClick"
+                                                                  Command="{Binding DataContext.ActivateCommand,
+                                                                                            RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}"
+                                                                  CommandParameter="{Binding}" />
+                                                    <KeyBinding Key="Enter"
+                                                                Command="{Binding DataContext.ActivateCommand,
+                                                                                          RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}"
+                                                                CommandParameter="{Binding}" />
+                                                </ContentControl.InputBindings>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <!-- The guide column of 28: the column has the width of the
+                                                             toggle, and its centered line and dot sit at x=14,
+                                                             under the center of the 16x16 box. -->
+                                                        <ColumnDefinition Width="28" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Line Grid.Column="0" Stretch="Fill"
+                                                          X1="0" Y1="0" X2="0" Y2="1"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Stretch"
+                                                          StrokeThickness="1" StrokeDashArray="1 2"
+                                                          Stroke="{DynamicResource Divider}" />
+                                                    <Ellipse Grid.Column="0"
+                                                             Width="6" Height="6"
+                                                             HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                             DataContext="{Binding DataContext,
+                                                                                           RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}"
+                                                             Style="{StaticResource LevelFill}" />
+                                                    <TextBlock Grid.Column="1"
+                                                               Margin="0,0,8,0"
+                                                               Text="{Binding Text}"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               VerticalAlignment="Center" />
+                                                </Grid>
+                                            </ContentControl>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <TextBlock Margin="28,2,0,2"
+                                           Foreground="{DynamicResource TextSecondary}"
+                                           Text="{Binding HiddenEventCount, Mode=OneWay,
+                                                          StringFormat='{}{0} more events are hidden.'}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="{x:Type TextBlock}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HiddenEventCount}" Value="0">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <!-- The empty pane: one muted line. -->
+            <TextBlock Grid.Row="3" Margin="0,10,0,0"
+                       Foreground="{DynamicResource TextSecondary}"
+                       Text="No alerts. Run the rules on the open log.">
+                <TextBlock.Style>
+                    <Style TargetType="{x:Type TextBlock}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Alerts.Count}" Value="0">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </Grid>
+    </DataTemplate>
+</ResourceDictionary>

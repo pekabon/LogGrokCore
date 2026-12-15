@@ -1,38 +1,122 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
-using System.Net.NetworkInformation;
-using DryIoc;
+using LogGrokCore.Diagnostics;
 using Microsoft.Win32;
-using Microsoft.Xaml.Behaviors.Media;
 
 namespace LogGrokCore.Bootstrap
 {
     static class EntryPoint
     {
-        private const string EnableWerOnly = "EnableWerOnly";
-        private const string DisableWerOnly = "DisableWerOnly";
         private static string LogGrokErrorReportingKeyPath = $@"SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\{Path.GetFileName(Environment.ProcessPath)}";
+        private const string CrashDumpsMarkerFileName = "CrashDumps.enabled";
+
+        internal enum ErrorReportingAction
+        {
+            None,
+            Enable,
+            Disable
+        }
 
         [STAThread]
         public static void Main(string[] args)
         {
-            var command = args.SingleOrDefault();
+            var commandLine = CommandLine.Parse(args);
 
-            ConfigureErrorReporting(command);
+            foreach (var invalidPath in commandLine.InvalidPaths)
+                Logger.Get(typeof(EntryPoint).Namespace).Warn($"Invalid path is skipped: {invalidPath}");
 
-            if (IsNeedStopExecution(command))
+            if (commandLine.Command == CommandLine.EnableWerOnly)
+            {
+                EvaluateIfNeed(EnableErrorReporting, CommandLine.EnableWerOnly, commandLine.Command);
                 return;
+            }
 
-            var fullPaths = args.Select(Path.GetFullPath).ToArray();
+            if (commandLine.Command == CommandLine.DisableWerOnly)
+            {
+                EvaluateIfNeed(DisableErrorReporting, CommandLine.DisableWerOnly, commandLine.Command);
+                return;
+            }
+
+            ConfigureErrorReporting();
+
             var manager = new SingleInstanceManager();
-            manager.Run(fullPaths);
+            manager.Run(commandLine.Files);
+        }
+
+        private static void ConfigureErrorReporting()
+        {
+            ErrorReportingAction action;
+            try
+            {
+                action = ReadErrorReportingAction();
+            }
+            catch (Exception exception)
+            {
+                Logger.Get(typeof(EntryPoint).Namespace).Warn($"Crash dumps configuration is skipped: {exception.Message}");
+                return;
+            }
+
+            switch (action)
+            {
+                case ErrorReportingAction.Enable:
+                    EvaluateIfNeed(EnableErrorReporting, CommandLine.EnableWerOnly, null);
+                    break;
+                case ErrorReportingAction.Disable:
+                    EvaluateIfNeed(DisableErrorReporting, CommandLine.DisableWerOnly, null);
+                    break;
+            }
+        }
+
+        internal static ErrorReportingAction DecideErrorReportingAction(
+            bool isCrashDumpsEnabled,
+            int maxDumpsCount,
+            bool isMarkerFilePresent,
+            int? registryDumpCount)
+        {
+            var effectiveMaxDumpsCount = Math.Max(1, maxDumpsCount);
+
+            if (isCrashDumpsEnabled)
+            {
+                // A mismatch of the dump count matters only when the dumps are on.
+                return registryDumpCount != effectiveMaxDumpsCount
+                    ? ErrorReportingAction.Enable
+                    : ErrorReportingAction.None;
+            }
+
+            // The application turns the dumps off only when it turned them on itself.
+            return registryDumpCount != null && isMarkerFilePresent
+                ? ErrorReportingAction.Disable
+                : ErrorReportingAction.None;
+        }
+
+        private static ErrorReportingAction ReadErrorReportingAction()
+        {
+            var debugSettings = ApplicationSettings.Instance().DebugSettings;
+            var isMarkerFilePresent = File.Exists(GetCrashDumpsMarkerFilePath());
+
+            int? registryDumpCount = null;
+            using (var key = Registry.LocalMachine.OpenSubKey(LogGrokErrorReportingKeyPath))
+            {
+                if (key != null)
+                    registryDumpCount = (int)key.GetValue("DumpCount", -1);
+            }
+
+            return DecideErrorReportingAction(
+                debugSettings.EnableCrashDumps,
+                debugSettings.MaxDumpsCount,
+                isMarkerFilePresent,
+                registryDumpCount);
+        }
+
+        private static string GetCrashDumpsMarkerFilePath()
+        {
+            return HomeDirectoryPathProvider.GetDataFileFullPath(CrashDumpsMarkerFileName);
         }
 
         private static bool IsNeedStopExecution(string? command)
         {
-            return command == EnableWerOnly || command == DisableWerOnly;
+            return command == CommandLine.EnableWerOnly || command == CommandLine.DisableWerOnly;
         }
 
         private static void EvaluateIfNeed(Action func, string arguemntToEvaluatedProcess, string? currentCommand)
@@ -50,59 +134,27 @@ namespace LogGrokCore.Bootstrap
             }
         }
 
-        private static void ConfigureErrorReporting(string? command)
+        private static void EnableErrorReporting()
         {
-            var isErrorReportingEnabled = IsErrorReportingEnabled();
-            var isCrashDumpsEnabled = ApplicationSettings.Instance().DebugSettings.EnableCrashDumps;
-            var isErrorReportingSettingsWasChanged = IsErrorReportingSettingsWasChanged();
-
-            var isNeedEnableWer = (isCrashDumpsEnabled && !isErrorReportingEnabled) || command == EnableWerOnly || isErrorReportingSettingsWasChanged;
-            var isNeedDisableWer = (!isCrashDumpsEnabled && isErrorReportingEnabled) || command == DisableWerOnly;
-
-            if (isNeedEnableWer)
+            using (var key = Registry.LocalMachine.CreateSubKey(LogGrokErrorReportingKeyPath))
             {
-                EvaluateIfNeed(EnableErrorReporting, EnableWerOnly, command);
+                key.SetValue("DumpFolder",
+                    HomeDirectoryPathProvider.GetDirectoryFullPath("Dumps"),
+                    RegistryValueKind.ExpandString);
+                key.SetValue("DumpCount",
+                    Math.Max(1, ApplicationSettings.Instance().DebugSettings.MaxDumpsCount),
+                    RegistryValueKind.DWord);
+                key.SetValue("DumpType", 2, RegistryValueKind.DWord);
             }
-            else if (isNeedDisableWer)
-            {
-                EvaluateIfNeed(DisableErrorReporting, DisableWerOnly, command);
-            }
-        }
 
-        private static bool IsErrorReportingSettingsWasChanged()
-        {
-            var key = Registry.LocalMachine.OpenSubKey(LogGrokErrorReportingKeyPath);
-
-            if (key == null) 
-                return false;
-
-            var maxDumpsCount = ApplicationSettings.Instance().DebugSettings.MaxDumpsCount;
-
-            return (int)key.GetValue("DumpCount", -1) != maxDumpsCount;
-        }
-
-        private static bool IsErrorReportingEnabled()
-        {
-            var key = Registry.LocalMachine.OpenSubKey(LogGrokErrorReportingKeyPath);
-            return key != null;
+            // The marker file remembers that the application turned the dumps on itself.
+            File.WriteAllText(GetCrashDumpsMarkerFilePath(), string.Empty);
         }
 
         private static void DisableErrorReporting()
         {
             Registry.LocalMachine.DeleteSubKey(LogGrokErrorReportingKeyPath);
-        }
-
-        private static void EnableErrorReporting()
-        {
-
-            var key = Registry.LocalMachine.CreateSubKey(LogGrokErrorReportingKeyPath);
-            key.SetValue("DumpFolder",
-                HomeDirectoryPathProvider.GetDirectoryFullPath("Dumps"),
-                RegistryValueKind.ExpandString);
-
-            var maxDumpsCount = ApplicationSettings.Instance().DebugSettings.MaxDumpsCount;
-            key.SetValue("DumpCount", maxDumpsCount, RegistryValueKind.DWord);
-            key.SetValue("DumpType", 2, RegistryValueKind.DWord);
+            File.Delete(GetCrashDumpsMarkerFilePath());
         }
 
         private static void StartElevatedInstanceWithParam(string argsToInstance)

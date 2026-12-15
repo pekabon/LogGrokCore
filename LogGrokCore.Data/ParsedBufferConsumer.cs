@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using LogGrokCore.Data.Index;
 using LogGrokCore.Data.Monikers;
@@ -16,6 +17,7 @@ namespace LogGrokCore.Data
         private readonly LogMetaInformation _logMetaInformation;
         private readonly StringPool _stringPool;
         private long? _totalBytesRead;
+        private volatile bool _isCancelled;
 
         public ParsedBufferConsumer(
             LineIndex lineIndex,
@@ -32,12 +34,26 @@ namespace LogGrokCore.Data
 
         public void AddParsedBuffer(long bufferStartOffset, int lineCount, string parsedBuffer)
         {
-            _queue.Add((bufferStartOffset, lineCount, parsedBuffer));
+            try
+            {
+                _queue.Add((bufferStartOffset, lineCount, parsedBuffer));
+            }
+            catch (InvalidOperationException) when (_queue.IsAddingCompleted)
+            {
+                // the queue is completed: the buffer is not indexed
+                _stringPool.Return(parsedBuffer);
+            }
         }
 
         public void CompleteAdding(long totalBytesRead)
         {
             _totalBytesRead = totalBytesRead;
+            _queue.CompleteAdding();
+        }
+
+        public void Cancel()
+        {
+            _isCancelled = true;
             _queue.CompleteAdding();
         }
 
@@ -51,22 +67,37 @@ namespace LogGrokCore.Data
             foreach (var (bufferStartOffset, lineCount, buffer) in _queue.GetConsumingEnumerable())
 #pragma warning restore CS8619
             {
-                var metaOffset = 0;
-                fixed (char* start = buffer)
+                try
                 {
-                    for (int idx = 0; idx < lineCount; idx++)
+                    var metaOffset = 0;
+                    fixed (char* start = buffer)
                     {
-                        var lineMetaInformation = LineMetaInformation.Get(start + metaOffset, componentsCount);
-                        lineOffsetFromBufferStart = bufferStartOffset + 
-                                                        lineMetaInformation.LineOffsetFromBufferStart;
-                        var lineNum = _lineIndex.Add(lineOffsetFromBufferStart);
+                        for (int idx = 0; idx < lineCount; idx++)
+                        {
+                            var lineMetaInformation = LineMetaInformation.Get(start + metaOffset, componentsCount);
+                            lineOffsetFromBufferStart = bufferStartOffset + 
+                                                            lineMetaInformation.LineOffsetFromBufferStart;
+                            var lineNum = _lineIndex.Add(lineOffsetFromBufferStart);
 
-                        var indexKey = new IndexKey(buffer, metaOffset, componentsCount);
-                        _indexer.Add(indexKey, lineNum);
-                        metaOffset += lineMetaInformation.TotalSizeWithPayloadCharsAligned;
+                            var indexKey = new IndexKey(buffer, metaOffset, componentsCount);
+                            _indexer.Add(indexKey, lineNum);
+                            metaOffset += lineMetaInformation.TotalSizeWithPayloadCharsAligned;
+                        }
                     }
                 }
-                _stringPool.Return(buffer);
+                catch (Exception e)
+                {
+                    Trace.TraceError($"Indexing of the buffer at offset {bufferStartOffset} failed, exception: {e}");
+                }
+                finally
+                {
+                    _stringPool.Return(buffer);
+                }
+            }
+
+            if (_isCancelled)
+            {
+                return;
             }
 
             if (_totalBytesRead is not { } fileSize)

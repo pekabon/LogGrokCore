@@ -1,3 +1,5 @@
+using System;
+using System.Threading;
 using LogGrokCore.Data.Index;
 using LogGrokCore.Data.Virtualization;
 
@@ -5,6 +7,8 @@ namespace LogGrokCore.Data
 {
     public class LogModelFacade
     {
+        private volatile Exception? _loadException;
+
         public LogModelFacade(
             LogFile logFile,
             LineIndex lineIndex,
@@ -48,5 +52,14 @@ namespace LogGrokCore.Data
         public LogFile LogFile { get; }
 
         public bool IsLoaded => LineIndex.IsFinished;
+
+        public Exception? LoadException
+        {
+            get => _loadException;
+            // Write once: the first error stays.
+            internal set => Interlocked.CompareExchange(ref _loadException, value, null);
+        }
+
+        public bool IsLoadFailed => _loadException != null;
     }
 }

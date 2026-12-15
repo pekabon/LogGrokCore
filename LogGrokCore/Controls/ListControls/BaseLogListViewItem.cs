@@ -26,6 +26,8 @@ namespace LogGrokCore.Controls.ListControls
 
         private Brush? _overrideBackground;
 
+        private bool _isSubscribedToThemeRulesChanged;
+
         public BaseLogListViewItem(ItemsControl itemsControl)
         {
             _itemsControl = itemsControl;
@@ -33,6 +35,32 @@ namespace LogGrokCore.Controls.ListControls
             {
                 UpdateIsCurrentProperty();
             };
+            SubscribeToThemeRulesChanged();
+            // A virtualized container re-attaches later: subscribe and unsubscribe on each cycle.
+            Loaded += (_, _) => SubscribeToThemeRulesChanged();
+            Unloaded += (_, _) =>
+            {
+                if (!_isSubscribedToThemeRulesChanged) return;
+                ColorSettings.ThemeRulesChanged -= OnThemeRulesChanged;
+                _isSubscribedToThemeRulesChanged = false;
+            };
+        }
+
+        // A theme toggle raises ThemeRulesChanged. The item re-resolves its rules and re-applies
+        // the brushes through the same path that the content change uses.
+        private void OnThemeRulesChanged(object? sender, EventArgs e)
+        {
+            var colorSettings = ColorSettings.GetColorSettings(this);
+            if (colorSettings == null) return;
+            colorSettings.ReResolve(ColorSettings.GetResolvedThemeName());
+            ApplyColorRule(colorSettings);
+        }
+
+        private void SubscribeToThemeRulesChanged()
+        {
+            if (_isSubscribedToThemeRulesChanged) return;
+            ColorSettings.ThemeRulesChanged += OnThemeRulesChanged;
+            _isSubscribedToThemeRulesChanged = true;
         }
 
         public static readonly DependencyProperty OnItemActivatedCommandProperty = DependencyProperty.RegisterAttached(
@@ -106,9 +134,16 @@ namespace LogGrokCore.Controls.ListControls
             }
         }
 
-        private new static readonly DependencyProperty ForegroundProperty = 
-            TextElement.ForegroundProperty.AddOwner(typeof(BaseLogListViewItem), 
-                new FrameworkPropertyMetadata(SystemColors.ControlTextBrush, 
+        // Theme default of a row that no color rule colors. The active palette dictionary owns the key.
+        private const string LogRowForegroundKey = "LogRowForeground";
+
+        private static Brush DefaultForegroundBrush =>
+            Application.Current?.TryFindResource(LogRowForegroundKey) as Brush
+            ?? SystemColors.ControlTextBrush;
+
+        private new static readonly DependencyProperty ForegroundProperty =
+            TextElement.ForegroundProperty.AddOwner(typeof(BaseLogListViewItem),
+                new FrameworkPropertyMetadata(DefaultForegroundBrush,
                     FrameworkPropertyMetadataOptions.None,
                     (_, _) => { },
                     CoerceForegroundProperty));
@@ -136,7 +171,12 @@ namespace LogGrokCore.Controls.ListControls
             UpdateIsCurrentProperty();
             var colorSettings = ColorSettings.GetColorSettings(this);
             if (oldContent == newContent || colorSettings == null) return;
-            var text = newContent?.ToString();
+            ApplyColorRule(colorSettings);
+        }
+
+        private void ApplyColorRule(ColorSettings colorSettings)
+        {
+            var text = Content?.ToString();
             if (text == null) return;
             ColorSettings.ColorRule? rule = null;
             // ReSharper disable once ForCanBeConvertedToForeach
@@ -149,7 +189,7 @@ namespace LogGrokCore.Controls.ListControls
                 break;
             }
 
-            _overrideForeground = rule?.Foreground;
+            _overrideForeground = rule?.Foreground ?? DefaultForegroundBrush;
             _overrideBackground = rule?.Background;
             CoerceValue(ForegroundProperty);
             CoerceValue(BackgroundProperty);

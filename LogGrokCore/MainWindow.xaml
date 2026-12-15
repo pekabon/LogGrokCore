@@ -5,6 +5,7 @@
                      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
                      xmlns:localControls="clr-namespace:LogGrokCore.Controls"
                      xmlns:local="clr-namespace:LogGrokCore"
+                     xmlns:bootstrap="clr-namespace:LogGrokCore.Bootstrap"
                      xmlns:mahapps="http://metro.mahapps.com/winfx/xaml/controls"
                      xmlns:th="clr-namespace:AvalonDock.Themes;assembly=AvalonDock.Themes.Metro"
                      xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks"
@@ -13,19 +14,80 @@
                      localControls:DragnDropBehavior.AllowDrop="True"
                      localControls:DragnDropBehavior.DropCommand="{Binding DropCommand}"
                      SaveWindowPosition="True"
-                     MinWidth="1024"
-                     MinHeight="768"
+                     MinWidth="800"
+                     MinHeight="450"
                      mc:Ignorable="d"
-                     Title="Loggrok 2" Height="450" Width="800">
+                     Title="Loggrok 2" Height="450" Width="800"
+                     WindowTitleBrush="{DynamicResource MahApps.Brushes.WindowTitle}"
+                     NonActiveWindowTitleBrush="{DynamicResource MahApps.Brushes.WindowTitle.NonActive}">
+    <mahapps:MetroWindow.Style>
+        <Style TargetType="{x:Type mahapps:MetroWindow}"
+               BasedOn="{StaticResource {x:Type mahapps:MetroWindow}}">
+            <!-- Subtle theme-colored border of the window shell. It hides when the window is maximized. -->
+            <Setter Property="BorderBrush" Value="{DynamicResource WindowBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Style.Triggers>
+                <Trigger Property="WindowState" Value="Maximized">
+                    <Setter Property="BorderThickness" Value="0" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </mahapps:MetroWindow.Style>
     <mahapps:MetroWindow.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="pack://application:,,,/MahApps.Metro;component/styles/controls.xaml" />
+                <ResourceDictionary Source="Styles/Controls.xaml" />
                 <ResourceDictionary Source="Styles/DocumentTemplate.xaml" />
                 <ResourceDictionary Source="Styles/MarkedLinesViewTemplate.xaml" />
+                <ResourceDictionary Source="Styles/AlertsViewTemplate.xaml" />
+                <ResourceDictionary Source="Styles/SettingsViewTemplate.xaml" />
                 <ResourceDictionary Source="Styles/ListViewItemStyle.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- The grid header row band: palette brushes keep the surface readable on the
+                 active theme. The control styles of the application live in Controls.xaml. -->
+            <Style TargetType="{x:Type GridViewColumnHeader}">
+                <Setter Property="Background" Value="{DynamicResource GridHeaderBackground}" />
+                <Setter Property="Foreground" Value="{DynamicResource GridHeaderForeground}" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type GridViewColumnHeader}">
+                            <Grid SnapsToDevicePixels="True">
+                                <Border Background="{TemplateBinding Background}"
+                                        BorderBrush="{DynamicResource PopupBorder}"
+                                        BorderThickness="0,0,0,1">
+                                    <ContentPresenter Margin="{TemplateBinding Padding}"
+                                                      Content="{TemplateBinding Content}"
+                                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                      ContentStringFormat="{TemplateBinding ContentStringFormat}"
+                                                      HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                      RecognizesAccessKey="True"
+                                                      SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                                </Border>
+                                <Thumb x:Name="PART_HeaderGripper"
+                                       Width="18"
+                                       HorizontalAlignment="Right"
+                                       Cursor="SizeWE">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="{x:Type Thumb}">
+                                            <Border Background="Transparent">
+                                                <Rectangle Width="1"
+                                                           HorizontalAlignment="Center"
+                                                           Fill="{DynamicResource PopupBorder}" />
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <th:MetroTheme x:Key="MetroTheme" />
+            <bootstrap:AvalonDockDarkTheme x:Key="AvalonDockDarkTheme" />
             <localControls:StringShortenerConvereter x:Key="StringShortenerConverter" />
             <avalonDockExtensions:MenuItemCollection x:Key="AdditionalDocumentMenuItems">
                 <MenuItem Header="Copy Filename" Command="{Binding Model.Content.CopyFilenameToClipboardCommand}" />
@@ -35,42 +97,22 @@
         </ResourceDictionary>
     </mahapps:MetroWindow.Resources>
     <mahapps:MetroWindow.LeftWindowCommands>
-        <mahapps:WindowCommands>
+        <mahapps:WindowCommands Foreground="{DynamicResource MahApps.Brushes.ThemeForeground}">
             <Menu VerticalContentAlignment="Center" VerticalAlignment="Center" Margin="0, 0, 5, 0" Background="Transparent">
                 <MenuItem Background="Transparent">
                     <MenuItem.HeaderTemplate>
                         <DataTemplate>
-                        <iconPacks:PackIconMaterial  Kind="Menu" Foreground="Azure" Background="Transparent"/>
+                        <iconPacks:PackIconMaterial Kind="Menu" Width="20" Height="20" Foreground="{DynamicResource IconAccent}" Background="Transparent"/>
                         </DataTemplate>
                     </MenuItem.HeaderTemplate>
                     <MenuItem Command="{Binding OpenFileCommand}" Header="Open" />
+                    <MenuItem Command="{Binding ShowSettingsCommand}" Header="Settings" />
                     <Separator />
                     <MenuItem Command="{Binding ExitCommand}" Header="Exit" />
                 </MenuItem>
             </Menu>
         </mahapps:WindowCommands>
     </mahapps:MetroWindow.LeftWindowCommands>
-    <mahapps:MetroWindow.RightWindowCommands>
-        <mahapps:WindowCommands>
-            <Button Command="{Binding OpenSettings}">
-                <StackPanel Orientation="Horizontal">
-                    <Rectangle Width="20"
-                               Height="20"
-                               Fill="{Binding RelativeSource={RelativeSource AncestorType=Button},
-                                              Path=Foreground}">
-                        <Rectangle.OpacityMask>
-                            <VisualBrush Stretch="Fill" Visual="{StaticResource appbar_settings}" />
-                        </Rectangle.OpacityMask>
-                    </Rectangle>
-                    <TextBlock Margin="4 0 0 0"
-                               VerticalAlignment="Center"
-                               Text="settings" />
-                </StackPanel>
-            </Button>
-        </mahapps:WindowCommands>
-
-    </mahapps:MetroWindow.RightWindowCommands>
-
     <mahapps:MetroWindow.InputBindings>
         <KeyBinding Command="{Binding OpenFileCommand}" Gesture="CTRL+O" />
     </mahapps:MetroWindow.InputBindings>
@@ -82,7 +124,6 @@
                                   avalonDockExtensions:BindingBehavior.CurrentDocument="{Binding CurrentDocument}"
                                   avalonDockExtensions:BindingBehavior.DocumentViewTemplate="{StaticResource DocumentTemplate}"
                                   avalonDockExtensions:BindingBehavior.DocumentsSource="{Binding Documents}"
-                                  avalonDockExtensions:BindingBehavior.OnDocumentCloseCommand="{Binding OnDocumentCloseCommand}"
                                   avalonDockExtensions:DocumentContextMenu.AdditionalContextMenuItems="{StaticResource AdditionalDocumentMenuItems}">
             <DockingManager.LayoutItemContainerStyle>
                 <Style TargetType="{x:Type LayoutItem}">

@@ -87,6 +87,7 @@ using System.Linq;
             if (_pageCache.TryGetValue(pageIndex, out var pageWithGeneration))
             {
                 var (page, _) = pageWithGeneration;
+                _pageCache[pageIndex] = (page, ++_pageCounter);
                 if (index - pageStart < page.Count) 
                     return page[index - pageStart];
 
@@ -124,9 +125,21 @@ using System.Linq;
 
         private void CleanupCache() 
         {
-        	while (_pageCache.Count > MaxCacheSize)
-        	{
-                var oldestKey = _pageCache.OrderBy(pair => pair.Value.Item2).First().Key;
+            while (_pageCache.Count > MaxCacheSize)
+            {
+                var oldestKey = 0;
+                var minGeneration = int.MaxValue;
+                var hasEntry = false;
+                foreach (var pair in _pageCache)
+                {
+                    if (!hasEntry || pair.Value.Item2 < minGeneration)
+                    {
+                        minGeneration = pair.Value.Item2;
+                        oldestKey = pair.Key;
+                        hasEntry = true;
+                    }
+                }
+
                 var (pageToReturn, _) = _pageCache[oldestKey];
                 _ = _pageCache.Remove(oldestKey);
                 pageToReturn.Dispose();
@@ -134,7 +147,7 @@ using System.Linq;
         }
 
         private const int PageSize = 128;
-        private const int MaxCacheSize = 10;
+        private const int MaxCacheSize = 32;
         private readonly Func<TSource, T> _converter;
         private readonly Dictionary<int, (PooledList<T>, int genearation)> _pageCache = new();
         private int _pageCounter;

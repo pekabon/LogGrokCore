@@ -1,0 +1,137 @@
+# A push of a tag v<major>.<minor>.<patch> makes a release with two zips for win-x64:
+# one that needs the .NET runtime and one that includes it. A manual run uploads the
+# same three files as an artifact.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  release:
+    name: Release
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    timeout-minutes: 60
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install the .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: '**/*.csproj'
+
+      - name: Restore the packages
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build LogGrokCore.sln --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test LogGrokCore.sln --configuration Release --no-build --logger trx
+
+      # The project file publishes win-x64 with ReadyToRun images. The second
+      # publish includes the runtime: the option of the command line wins over
+      # the framework-dependent output of the project file.
+      - name: Publish without the runtime
+        run: dotnet publish LogGrokCore/LogGrokCore.csproj --configuration Release --output ./publish/win-x64
+
+      - name: Publish with the runtime
+        run: dotnet publish LogGrokCore/LogGrokCore.csproj --configuration Release --self-contained true --output ./publish/win-x64-selfcontained
+
+      # The variables of the runner give the version. The next steps read it with
+      # env: and steps.version.outputs.version.
+      - name: Read the version
+        id: version
+        shell: pwsh
+        run: |
+          try {
+              if ($env:GITHUB_REF_TYPE -eq 'tag') {
+                  # A tag carries the version: v1.2.3 gives 1.2.3.
+                  $version = [string]$env:GITHUB_REF_NAME
+                  if ($version.StartsWith('v')) { $version = $version.Substring(1) }
+                  $source = "tag '$env:GITHUB_REF_NAME'"
+              } else {
+                  # A manual run has no version of its own: the number of the run tells the builds apart.
+                  $version = '0.0.0-dev' + $env:GITHUB_RUN_NUMBER
+                  $source = 'run'
+              }
+              if ($version -notmatch '^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$') {
+                  throw "The version '$version' that comes from the $source does not have the form 1.2.3 or 1.2.3-suffix."
+              }
+              # UTF-8 without a byte order mark, on every version of PowerShell.
+              [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, "version=$version`n")
+          } catch {
+              Write-Error $_.Exception.Message
+              exit 1
+          }
+
+      - name: Pack the archives
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $sets = @(
+              @{ Folder = 'win-x64'; Archive = "LogGrokCore-$env:RELEASE_VERSION-win-x64.zip" }
+              @{ Folder = 'win-x64-selfcontained'; Archive = "LogGrokCore-$env:RELEASE_VERSION-win-x64-selfcontained.zip" }
+          )
+          try {
+              $publish = Join-Path $env:GITHUB_WORKSPACE 'publish'
+              $artifacts = Join-Path $env:GITHUB_WORKSPACE 'artifacts'
+              foreach ($set in $sets) {
+                  $exe = Join-Path (Join-Path $publish $set.Folder) 'LogGrokCore.exe'
+                  if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
+                      throw "Missing '$exe': the publish of '$($set.Folder)' did not produce the application."
+                  }
+              }
+              New-Item -ItemType Directory -Path $artifacts -Force -ErrorAction Stop | Out-Null
+              $sums = foreach ($set in $sets) {
+                  $archive = Join-Path $artifacts $set.Archive
+                  if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -ErrorAction Stop }
+                  # The full paths of the items of the folder put them at the root of the archive.
+                  $items = @(Get-ChildItem -LiteralPath (Join-Path $publish $set.Folder) -ErrorAction Stop | ForEach-Object { $_.FullName })
+                  Compress-Archive -LiteralPath $items -DestinationPath $archive -ErrorAction Stop
+                  $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256 -ErrorAction Stop).Hash.ToUpperInvariant()
+                  "$hash  $($set.Archive)"
+              }
+              # One line for each archive: the hash, two spaces, the name. The tool sha256sum reads this form.
+              [System.IO.File]::WriteAllText((Join-Path $artifacts 'SHA256SUMS.txt'), ($sums -join "`n") + "`n")
+          } catch {
+              Write-Error $_.Exception.Message
+              exit 1
+          }
+
+      - name: Create the release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v3
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            artifacts/LogGrokCore-${{ steps.version.outputs.version }}-win-x64.zip
+            artifacts/LogGrokCore-${{ steps.version.outputs.version }}-win-x64-selfcontained.zip
+            artifacts/SHA256SUMS.txt
+
+      - name: Upload the artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: LogGrokCore-release-${{ steps.version.outputs.version }}
+          path: |
+            artifacts/LogGrokCore-${{ steps.version.outputs.version }}-win-x64.zip
+            artifacts/LogGrokCore-${{ steps.version.outputs.version }}-win-x64-selfcontained.zip
+            artifacts/SHA256SUMS.txt
+          retention-days: 14

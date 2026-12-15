@@ -7,7 +7,7 @@ namespace LogGrokCore.Controls.TextRender;
 
 public static class ClippingRectProviderBehavior
 {
-    private static readonly Dictionary<int, Dictionary<int, (Rect rect, WeakReference<IClippingRectChangesAware>)>>
+    private static readonly Dictionary<DependencyObject, Dictionary<IClippingRectChangesAware, (Rect rect, WeakReference<IClippingRectChangesAware>)>>
         Subscriptions = new();
 
     public static readonly DependencyProperty ClippingRectProviderProperty = DependencyProperty.RegisterAttached(
@@ -40,8 +40,7 @@ public static class ClippingRectProviderBehavior
 
         foreach (var (_, subscriptionsList) in Subscriptions)
         {
-            var targetHashCode = d.GetHashCode();
-            _ = subscriptionsList.Remove(targetHashCode);
+            _ = subscriptionsList.Remove(targetObject);
         }
 
         if (e.NewValue is not FrameworkElement containerElement)
@@ -49,47 +48,47 @@ public static class ClippingRectProviderBehavior
             return;
         }
 
-        if (!Subscriptions.TryGetValue(containerElement.GetHashCode(), out var subscriptionList))
+        if (!Subscriptions.TryGetValue(containerElement, out var subscriptionList))
         {
-            subscriptionList = new Dictionary<int, (Rect, WeakReference<IClippingRectChangesAware>)>();
+            subscriptionList = new Dictionary<IClippingRectChangesAware, (Rect, WeakReference<IClippingRectChangesAware>)>();
             containerElement.LayoutUpdated += (_, _) =>
             {
                 using var changedRects =
-                    new PooledList<(int, (Rect, WeakReference<IClippingRectChangesAware>))>();
+                    new PooledList<(IClippingRectChangesAware, (Rect, WeakReference<IClippingRectChangesAware>))>();
                 
-                using var toDelete = new PooledList<int>();
+                using var toDelete = new PooledList<IClippingRectChangesAware>();
 
-                foreach (var (code, (rect, weakRef)) in subscriptionList)
+                foreach (var (target, (rect, weakRef)) in subscriptionList)
                 {
-                    if (!weakRef.TryGetTarget(out var target))
+                    if (!weakRef.TryGetTarget(out var liveTarget))
                     {
-                        toDelete.Add(code);
+                        toDelete.Add(target);
                         continue;
                     }
 
-                    var clippingRect = GetClippingRect(containerElement, (FrameworkElement)target);
+                    var clippingRect = GetClippingRect(containerElement, (FrameworkElement)liveTarget);
                     if (rect != clippingRect)
                     {
-                        changedRects.Add((code, (clippingRect, weakRef)));
-                        target.OnChildRectChanged(rect);
+                        changedRects.Add((liveTarget, (clippingRect, weakRef)));
+                        liveTarget.OnChildRectChanged(rect);
                     }
                 }
 
-                foreach (var code in toDelete)
+                foreach (var target in toDelete)
                 {
-                    _ = subscriptionList.Remove(code);
+                    _ = subscriptionList.Remove(target);
                 }
 
-                foreach (var (code, value) in changedRects)
+                foreach (var (target, value) in changedRects)
                 {
-                    subscriptionList[code] = value;
+                    subscriptionList[target] = value;
                 }
             };
-            Subscriptions[containerElement.GetHashCode()] = subscriptionList;
+            Subscriptions[containerElement] = subscriptionList;
         }
 
         var clippingRect = GetClippingRect(containerElement, targetElement);  
-        subscriptionList[targetObject.GetHashCode()] =
+        subscriptionList[targetObject] =
             (clippingRect,
                 new WeakReference<IClippingRectChangesAware>(targetObject));
         targetObject.OnChildRectChanged(clippingRect);

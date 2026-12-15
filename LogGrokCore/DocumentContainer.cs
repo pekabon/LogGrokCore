@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using DryIoc;
@@ -28,6 +29,7 @@ namespace LogGrokCore
         }
 
         private readonly Container _container;
+        private readonly Dictionary<string, FilterViewModel> _filterViewModels = new();
         public DocumentContainer(string fileName, ApplicationSettings applicationSettings, SearchAutocompleteCache autocompleteCache)
         {
             _container = new Container(rules =>
@@ -54,7 +56,7 @@ namespace LogGrokCore
             {
                 var meta = c.Resolve<LogMetaInformation>();
                 return new LogFile(fileName, meta.XorMask);
-            });
+            }, Reuse.Singleton);
             _container.RegisterDelegate(_ => LogMetaInformationProvider.GetLogMetaInformation(fileName,
                 applicationSettings.LogFormats.Where(l => l.IsCorrect())),
                 Reuse.Singleton);
@@ -96,11 +98,23 @@ namespace LogGrokCore
                 new TransformationPerformer(c.Resolve<LogMetaInformation>().Transformations));
             
             _container.RegisterDelegate<Func<string, FilterViewModel>>(
-                r => fieldName => new FilterViewModel(
-                    fieldName, 
-                    r.Resolve<FilterSettings>(),
-                    r.Resolve<Indexer>(),
-                    r.Resolve<LogMetaInformation>()));
+                r => fieldName =>
+                {
+                    lock (_filterViewModels)
+                    {
+                        if (!_filterViewModels.TryGetValue(fieldName, out var filterViewModel))
+                        {
+                            filterViewModel = new FilterViewModel(
+                                fieldName,
+                                r.Resolve<FilterSettings>(),
+                                r.Resolve<Indexer>(),
+                                r.Resolve<LogMetaInformation>());
+                            _filterViewModels.Add(fieldName, filterViewModel);
+                        }
+
+                        return filterViewModel;
+                    }
+                });
 
             _container.RegisterDelegate<Func<SearchPattern, SearchDocumentViewModel>>(
                 r =>
@@ -133,6 +147,14 @@ namespace LogGrokCore
 
         public DocumentViewModel GetDocumentViewModel() => _container.Resolve<DocumentViewModel>(); 
 
-        public void Dispose() => _container.Dispose();
+        public void Dispose()
+        {
+            lock (_filterViewModels)
+            {
+                _filterViewModels.Clear();
+            }
+
+            _container.Dispose();
+        }
     }
 }

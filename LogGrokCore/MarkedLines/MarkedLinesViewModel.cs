@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Linq;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
@@ -14,6 +15,7 @@ namespace LogGrokCore.MarkedLines
         private readonly ObservableCollection<MarkedLineViewModel> _markedLines = new();
         private readonly ObservableCollection<DocumentViewModel> _documents;
         private readonly HashSet<DocumentViewModel> _alreadySubscribed = new();
+        private bool _isUpdating;
         
         public ObservableCollection<MarkedLineViewModel> MarkedLines => _markedLines;
 
@@ -34,10 +36,10 @@ namespace LogGrokCore.MarkedLines
             _documents = documents;
             SubscribeToNewDocumentChanges(_documents);
 
-            _documents.CollectionChanged += (_, _) =>
+            _documents.CollectionChanged += (_, args) =>
             {
                 SubscribeToNewDocumentChanges(_documents);
-                UpdateLinesCollection();
+                OnDocumentsCollectionChanged(args);
             };
 
             CopyLinesCommand = new DelegateCommand(
@@ -63,7 +65,12 @@ namespace LogGrokCore.MarkedLines
             var view = (CollectionView)CollectionViewSource.GetDefaultView(MarkedLines);
             var groupDescription = new PropertyGroupDescription("Document");
             view.GroupDescriptions?.Add(groupDescription);
-            UpdateLinesCollection();
+            foreach (var document in _documents)
+            {
+                UpdateDocumentLines(document);
+            }
+
+            InvokePropertyChanged(nameof(HaveMarkedLines));
         }
         
         public event Action<DocumentViewModel, int>? NavigationRequested;
@@ -76,13 +83,44 @@ namespace LogGrokCore.MarkedLines
             {
                 if (_alreadySubscribed.Contains(documentViewModel)) continue;
                 documentViewModel.MarkedLineViewModels.CollectionChanged +=
-                    (_, _) => UpdateLinesCollection();
-                documentViewModel.MarkedLinesChanged += UpdateLinesCollection; 
+                    (_, _) => UpdateDocumentLines(documentViewModel);
+                documentViewModel.MarkedLinesChanged += () => UpdateDocumentLines(documentViewModel);
                 _alreadySubscribed.Add(documentViewModel);
             }
         }
 
-        private void UpdateLinesCollection()
+        private void OnDocumentsCollectionChanged(NotifyCollectionChangedEventArgs args)
+        {
+            RemoveClosedDocuments();
+
+            if (args.Action == NotifyCollectionChangedAction.Remove)
+            {
+                InvokePropertyChanged(nameof(HaveMarkedLines));
+                return;
+            }
+
+            if (args.NewItems != null)
+            {
+                foreach (var item in args.NewItems)
+                {
+                    if (item is DocumentViewModel document)
+                    {
+                        UpdateDocumentLines(document);
+                    }
+                }
+
+                return;
+            }
+
+            foreach (var document in _documents)
+            {
+                UpdateDocumentLines(document);
+            }
+
+            InvokePropertyChanged(nameof(HaveMarkedLines));
+        }
+
+        private void RemoveClosedDocuments()
         {
             var allDocuments = new HashSet<DocumentViewModel>(_documents);
             for (var i = _markedLines.Count - 1; i >= 0; i--)
@@ -90,38 +128,78 @@ namespace LogGrokCore.MarkedLines
                 if (!allDocuments.Contains(_markedLines[i].Document))
                     _markedLines.RemoveAt(i);
             }
+        }
 
-            var index = 0;
-            
-            foreach (var (document, (lineNumber, text)) in _documents.SelectMany(
-                document => document.MarkedLineViewModels.Select(line => (document, line))))
+        private void UpdateDocumentLines(DocumentViewModel document)
+        {
+            if (_isUpdating)
+                return;
+
+            var documentIndex = _documents.IndexOf(document);
+            if (documentIndex < 0)
+                return;
+
+            _isUpdating = true;
+            try
             {
-                if (_markedLines.Count <= index || _markedLines[index].Document != document)
+                var index = FindDocumentSegmentStart(document, documentIndex);
+
+                foreach (var (lineNumber, text) in document.MarkedLineViewModels)
                 {
+                    while (index < _markedLines.Count &&
+                           _markedLines[index].Document == document &&
+                           _markedLines[index].Index < lineNumber)
+                    {
+                        _markedLines.RemoveAt(index);
+                    }
+
+                    if (index < _markedLines.Count &&
+                        _markedLines[index].Document == document &&
+                        _markedLines[index].Index == lineNumber)
+                    {
+                        index++;
+                        continue;
+                    }
+
                     _markedLines.Insert(index, new MarkedLineViewModel(document, lineNumber, text));
                     index++;
-                    continue;
                 }
 
-                while (_markedLines[index].Index < lineNumber)
+                while (index < _markedLines.Count && _markedLines[index].Document == document)
                 {
                     _markedLines.RemoveAt(index);
                 }
 
-                if (_markedLines[index].Index > lineNumber)
-                {
-                    _markedLines.Insert(index, new MarkedLineViewModel(document, lineNumber, text));
-                }
-
-                index++;
+                InvokePropertyChanged(nameof(HaveMarkedLines));
             }
-
-            while (_markedLines.Count > index)
+            finally
             {
-                _markedLines.RemoveAt(index);
+                _isUpdating = false;
             }
-            
-            InvokePropertyChanged(nameof(HaveMarkedLines));
+        }
+
+        private int FindDocumentSegmentStart(DocumentViewModel document, int documentIndex)
+        {
+            for (var i = 0; i < _markedLines.Count; i++)
+            {
+                if (_markedLines[i].Document == document)
+                    return i;
+            }
+
+            var precedingDocuments = new HashSet<DocumentViewModel>();
+            for (var i = 0; i < documentIndex; i++)
+            {
+                precedingDocuments.Add(_documents[i]);
+            }
+
+            var insertIndex = 0;
+            while (insertIndex < _markedLines.Count &&
+                   precedingDocuments.Contains(_markedLines[insertIndex].Document))
+            {
+                insertIndex++;
+            }
+
+            return insertIndex;
         }
     }
 }

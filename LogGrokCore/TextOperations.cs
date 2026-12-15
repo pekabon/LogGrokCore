@@ -89,8 +89,38 @@ namespace LogGrokCore
 
         public static IEnumerable<(int start, int length)> GetJsonRanges(string source)
         {
+            if (!HasPotentialJsonObject(source.AsSpan()))
+                return Enumerable.Empty<(int start, int length)>();
+
             return GetBracedGroups(source.AsSpan()).Where(interval => 
                 IsValidJson(source.Substring(interval.start, interval.length)));
+        }
+
+        private static bool HasPotentialJsonObject(ReadOnlySpan<char> source)
+        {
+            var remaining = source;
+            while (!remaining.IsEmpty)
+            {
+                var braceIndex = remaining.IndexOf('{');
+                if (braceIndex < 0)
+                    return false;
+
+                remaining = remaining[(braceIndex + 1)..];
+                var nextIndex = 0;
+                while (nextIndex < remaining.Length && char.IsWhiteSpace(remaining[nextIndex]))
+                    nextIndex++;
+
+                if (nextIndex >= remaining.Length)
+                    return false;
+
+                var nextChar = remaining[nextIndex];
+                if (nextChar == '"' || nextChar == '}')
+                    return true;
+
+                remaining = remaining[nextIndex..];
+            }
+
+            return false;
         }
         
         public static IEnumerable<(int start, int length)> GetBracedGroups(ReadOnlySpan<char> sourceText)
@@ -144,6 +174,31 @@ namespace LogGrokCore
             ReadOnlySpan<(int start, int length)> jsonIntervals)
         {
             return FormatInlineJsonCore(text, jsonIntervals, 0);
+        }
+
+        public static (int start, int length) GetWordSelectionRange(StringRange lineText, int position)
+        {
+            var span = lineText.Span;
+            position = Math.Clamp(position, 0, span.Length);
+            var left = position;
+
+            bool IsWordPart(char ch) => ch == '_' || char.IsLetterOrDigit(ch);
+
+            while (left > 0 && IsWordPart(span[left - 1]))
+            {
+                left--;
+            }
+
+            if (position >= span.Length)
+                return (left, span.Length - left);
+
+            var right = position;
+            while (right < span.Length - 1 && IsWordPart(span[right + 1]))
+            {
+                right++;
+            }
+
+            return (left, right - left + 1);
         }
 
         private static string FormatInlineJsonCore(ReadOnlySpan<char> text, ReadOnlySpan<(int start, int length)> jsonIntervals, 

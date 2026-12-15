@@ -24,7 +24,7 @@ namespace LogGrokCore.Filter
         {
             
             _filterSettings = filterSettings;
-            _filterSettings.ExclusionsChanged += () => InvokePropertyChanged(nameof(IsFilterApplied));
+            _filterSettings.ExclusionsChanged += OnExclusionsChanged;
             
             _indexer = indexer;
             _indexedFieldIndex = metaInformation.GetIndexedFieldIndexByName(fieldName);
@@ -81,6 +81,15 @@ namespace LogGrokCore.Filter
                     _addComponentDispatcherOperation = null;
                     ProcessNewComponents();
                 });
+        }
+
+        private void OnExclusionsChanged()
+        {
+            InvokePropertyChanged(nameof(IsFilterApplied));
+            foreach (var element in Elements)
+            {
+                element.RefreshIsActive();
+            }
         }
 
         public string? TextFilter

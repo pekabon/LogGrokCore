@@ -69,7 +69,10 @@ public class Indexer : IndexerBase
         CountIndex.Add(lineNumber, Indices);
 
         if (haveNewKey)
+        {
+            RegisterKeyNumbers(key, keyNumber);
             UpdateComponents(key);
+        }
     }
 
     private class ComponentComparer : IEqualityComparer<IndexKey>
@@ -78,13 +81,28 @@ public class Indexer : IndexerBase
 
         public ComponentComparer(int index) => _index = index;
 
-        public bool Equals(IndexKey? x, IndexKey? y) =>
-            x != null && y != null &&
-            x.GetComponent(_index).SequenceEqual(y.GetComponent(_index));
+        public bool Equals(IndexKey? x, IndexKey? y)
+        {
+            if (ReferenceEquals(x, y))
+                return true;
 
-        public int GetHashCode(IndexKey obj) => string.GetHashCode(obj.GetComponent(_index));
+            if (x is null || y is null)
+                return false;
+
+            return x.GetComponent(_index).SequenceEqual(y.GetComponent(_index));
+        }
+
+        public int GetHashCode(IndexKey obj) => IndexKey.ComputeComponentHashCode(obj.GetComponent(_index));
     }
     
+    private void RegisterKeyNumbers(IndexKey key, IndexKeyNum keyNumber)
+    {
+        for (var componentIndex = 0; componentIndex < key.ComponentCount; componentIndex++)
+        {
+            RegisterComponentKeyNumber(componentIndex, key.GetComponent(componentIndex).ToString(), keyNumber);
+        }
+    }
+
     private void UpdateComponents(IndexKey key)
     {
         for (var componentIndex = 0; componentIndex < key.ComponentCount; componentIndex++)

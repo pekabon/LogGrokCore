@@ -1,16 +1,21 @@
 ﻿using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Reflection.Metadata;
 using System.Windows;
 using System.Windows.Input;
 using LogGrokCore.AvalonDockExtensions;
+using LogGrokCore.Alerts;
 using LogGrokCore.Data;
 using LogGrokCore.MarkedLines;
 using LogGrokCore.Search;
+using LogGrokCore.Settings;
 using Microsoft.Win32;
 
 namespace LogGrokCore
@@ -20,21 +25,19 @@ namespace LogGrokCore
         private DocumentViewModel? _currentDocument;
         private readonly ApplicationSettings _applicationSettings;
         private readonly SearchAutocompleteCache _searchAutocompleteCache;
+        private readonly Dictionary<DocumentViewModel, DocumentContainer> _documentToContainer = new();
 
         public ObservableCollection<DocumentViewModel> Documents { get; }
 
         public MarkedLinesViewModel MarkedLinesViewModel { get; }
+
+        public AlertsViewModel AlertsViewModel { get; }
+
+        public SettingsViewModel SettingsViewModel { get; }
         
-        public ICommand OpenFileCommand => new DelegateCommand(OpenFile);
+        public ICommand OpenFileCommand { get; }
 
-        public ICommand OnDocumentCloseCommand => DelegateCommand.Create((DocumentViewModel document) =>
-        {
-            document.CloseFile();
-        });
-
-        public ICommand DropCommand => new DelegateCommand(
-            obj=> OpenFiles((IEnumerable<string>)obj), 
-            o => o is IEnumerable<string>);
+        public ICommand DropCommand { get; }
 
         public MainWindowViewModel(ApplicationSettings applicationSettings, 
             SearchAutocompleteCache searchAutocompleteCache, 
@@ -43,47 +46,29 @@ namespace LogGrokCore
             _applicationSettings = applicationSettings;
             _searchAutocompleteCache = searchAutocompleteCache;
             Documents = new ObservableCollection<DocumentViewModel>();
+            Documents.CollectionChanged += OnDocumentsCollectionChanged;
             MarkedLinesViewModel = markedLinesViewModelFactory(Documents);
-            OpenSettings = new DelegateCommand(() =>
-            { 
-                OpenExternalFile(ApplicationSettings.SettingsFileName);
-            });
+            AlertsViewModel = new AlertsViewModel(Documents);
+            SettingsViewModel = new SettingsViewModel();
+            OpenFileCommand = new DelegateCommand(OpenFile);
+            DropCommand = new DelegateCommand(
+                obj => OpenFiles((IEnumerable<string>)obj),
+                o => o is IEnumerable<string>);
+            ShowSettingsCommand = new DelegateCommand(() =>
+                ShowSettingsRequested?.Invoke(this, EventArgs.Empty));
+            ExitCommand = new DelegateCommand(() => Application.Current.Shutdown());
 
             MarkedLinesViewModel.NavigationRequested += (document, index) =>
             {
                 CurrentDocument = document;
                 document.NavigateTo(index);
             };
-        }
 
-        private static void OpenExternalFile(string fileName)
-        {
-            void StartProcess(string verb)
+            AlertsViewModel.NavigationRequested += (document, index) =>
             {
-                using var process = new Process
-                {
-                    StartInfo =
-                    {
-                        FileName = fileName,
-                        UseShellExecute = true,
-                        Verb = verb
-                    }
-                };
-                process.Start();
-            }
-
-            try
-            {
-                StartProcess(string.Empty);
-            }
-            catch (Win32Exception e)
-            {
-                if (e.NativeErrorCode == 1155) // 'No application is associated with the specified file for this operation.'
-                {
-                    StartProcess("openas");
-                }
-                else throw;
-            }
+                CurrentDocument = document;
+                document.NavigateTo(index);
+            };
         }
 
         public DocumentViewModel? CurrentDocument
@@ -105,9 +90,9 @@ namespace LogGrokCore
             }
         }
 
-        public ICommand OpenSettings { get; }
+        public ICommand ShowSettingsCommand { get; }
 
-        public ICommand ExitCommand => new DelegateCommand(() => Application.Current.Shutdown());
+        public ICommand ExitCommand { get; }
 
         private void OpenFile()
         {
@@ -118,7 +103,8 @@ namespace LogGrokCore
                 Multiselect = true
             };
 
-            var dialogResult = dialog.ShowDialog();
+            var owner = Application.Current?.MainWindow;
+            var dialogResult = owner != null ? dialog.ShowDialog(owner) : dialog.ShowDialog();
             if (dialogResult.GetValueOrDefault())
             {
                 foreach (var fileName in dialog.FileNames)
@@ -141,30 +127,81 @@ namespace LogGrokCore
 
         public void AddDocument(string fileName)
         {
-            if (File.Exists(fileName))
-                CurrentDocument = CreateDocument(fileName);
-            else
+            if (!File.Exists(fileName))
+            {
                 Trace.TraceError($"File {fileName} is not exists");
+                DocumentOpenFailed?.Invoke(this, fileName);
+                return;
+            }
+
+            DocumentContainer? container = null;
+            try
+            {
+                container = new DocumentContainer(fileName, _applicationSettings, _searchAutocompleteCache);
+                CurrentDocument = CreateDocument(container);
+            }
+            catch (Exception e)
+            {
+                container?.Dispose();
+                Trace.TraceError($"Failed to open document {fileName}: {e.Message}");
+                DocumentOpenFailed?.Invoke(this, fileName);
+            }
         }
 
-        private DocumentViewModel CreateDocument(string fileName)
+        private DocumentViewModel CreateDocument(DocumentContainer container)
         {
-            var container = new DocumentContainer(fileName, _applicationSettings, _searchAutocompleteCache);
             var viewModel = container.GetDocumentViewModel();
             Documents.Add(viewModel);
-            Documents.CollectionChanged += (o, e) =>
-            {
-                if (Documents.Contains(viewModel))
-                    return;
-                container.Dispose();
-            };
+            _documentToContainer.Add(viewModel, container);
             return viewModel;
         }
 
+        private void OnDocumentsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            switch (e.Action)
+            {
+                case NotifyCollectionChangedAction.Remove:
+                    DisposeDocuments(e.OldItems);
+                    break;
+                case NotifyCollectionChangedAction.Reset:
+                    foreach (var document in _documentToContainer.Keys.ToArray())
+                    {
+                        DisposeDocument(document);
+                    }
+                    break;
+            }
+        }
+
+        private void DisposeDocuments(IList? removedDocuments)
+        {
+            if (removedDocuments == null)
+                return;
+            foreach (var item in removedDocuments)
+            {
+                if (item is DocumentViewModel document)
+                    DisposeDocument(document);
+            }
+        }
+
+        private void DisposeDocument(DocumentViewModel document)
+        {
+            if (!_documentToContainer.Remove(document, out var container))
+                return;
+            document.Dispose();
+            container.Dispose();
+        }
+
         public event EventHandler? ShowScratchPad;
+
+        public event EventHandler? ShowSettingsRequested;
+
+        public event EventHandler<string>? DocumentOpenFailed;
         
         public object? GetContent(string contentId)
         {
+            if (contentId == AlertsViewModel.ContentId)
+                return AlertsViewModel;
+
             return contentId == Constants.MarkedLinesContentId ? MarkedLinesViewModel : null;
         }
 

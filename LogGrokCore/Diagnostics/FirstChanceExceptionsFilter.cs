@@ -12,6 +12,7 @@ namespace LogGrokCore.Diagnostics
   {
       public static bool IsKnown(Exception exception)
       {
+          // The switch tests the exception type first. Only the method-list arms read StackTrace.
           return exception switch
           {
               ArgumentException e => IsKnown(e, KnownArgumentExceptionMethods),

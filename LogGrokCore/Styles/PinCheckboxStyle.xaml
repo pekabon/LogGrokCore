@@ -17,7 +17,7 @@
                                     Width="13"
                                     Height="13"
                                     VerticalAlignment="Center"
-                                    CornerRadius="0"
+                                    CornerRadius="4"
                                     BorderThickness="0">
 
                                 <Grid>
@@ -96,6 +96,12 @@
                                           HorizontalAlignment="Left"
                                           RecognizesAccessKey="True" />
                     </BulletDecorator>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Border" Property="Background"
+                                    Value="{DynamicResource ControlHoverBackground}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

@@ -1,0 +1,53 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Dark theme palette. A new theme adds one dictionary with the same keys. Text brushes keep a WCAG AA contrast of 4.5:1 or more. -->
+    <SolidColorBrush x:Key="Selection" Color="SteelBlue" Opacity="0.5" />
+    <SolidColorBrush x:Key="SearchHighlight" Color="#FF5A4A1E" />
+    <SolidColorBrush x:Key="FoldGuide" Color="Gray" />
+    <SolidColorBrush x:Key="PopupBackground" Color="#FF2B2B2B" />
+    <SolidColorBrush x:Key="PopupBorder" Color="#FF646464" />
+    <SolidColorBrush x:Key="PopupMutedText" Color="#FFC8C8C8" />
+    <SolidColorBrush x:Key="ToggleGoldBorder" Color="#FFA08A55" />
+    <SolidColorBrush x:Key="ToggleGoldBackground" Color="#FF46402A" />
+    <SolidColorBrush x:Key="PressedGoldBackground" Color="#FF7A6A3A" />
+    <SolidColorBrush x:Key="ErrorText" Color="#FFFF6B6B" />
+    <SolidColorBrush x:Key="IconAccent" Color="#FF4085E7" />
+    <SolidColorBrush x:Key="WindowBorder" Color="#FF5A5A5A" />
+    <SolidColorBrush x:Key="AccentButtonText" Color="#FFFFFFFF" />
+    <!-- Grid header band and log list scrollbar. The thumb stays in the #4085E7 accent family. -->
+    <SolidColorBrush x:Key="GridHeaderBackground" Color="#FF2B2B2B" />
+    <SolidColorBrush x:Key="GridHeaderForeground" Color="#FFE0E0E0" />
+    <SolidColorBrush x:Key="LogRowForeground" Color="#FFE0E0E0" />
+    <SolidColorBrush x:Key="ScrollTrack" Color="#FF2B2B2B" />
+    <SolidColorBrush x:Key="ScrollThumb" Color="#FF4476BB" />
+    <SolidColorBrush x:Key="ScrollThumbHover" Color="#FF4085E7" />
+    <!-- Surfaces, borders, secondary text, selection, and levels of the cards and the controls. -->
+    <SolidColorBrush x:Key="CardBackground" Color="#FF2D2D2D" />
+    <SolidColorBrush x:Key="CardBorder" Color="#FF646464" />
+    <SolidColorBrush x:Key="ControlBorder" Color="#FF6B6B6B" />
+    <SolidColorBrush x:Key="ControlHoverBackground" Color="#FF333333" />
+    <SolidColorBrush x:Key="ControlPressedBackground" Color="#FF3B3B3B" />
+    <SolidColorBrush x:Key="TextSecondary" Color="#FFB8B8B8" />
+    <SolidColorBrush x:Key="Divider" Color="#FF5C5C5C" />
+    <SolidColorBrush x:Key="ListSelection" Color="#334085E7" />
+    <SolidColorBrush x:Key="LevelCritical" Color="#FFFF5C5C" />
+    <SolidColorBrush x:Key="LevelHigh" Color="#FFFF9248" />
+    <SolidColorBrush x:Key="LevelMedium" Color="#FFFFD24A" />
+    <SolidColorBrush x:Key="LevelLow" Color="#FF6FB3F0" />
+    <SolidColorBrush x:Key="LevelInformational" Color="#FF9AA0A6" />
+    <!-- MahApps theme brushes re-tinted to one accent family around IconAccent #4085E7.
+         The palette dictionary merges after the MahApps theme dictionary, so these keys win. -->
+    <SolidColorBrush x:Key="MahApps.Brushes.WindowTitle" Color="#FF252525" />
+    <SolidColorBrush x:Key="MahApps.Brushes.WindowTitle.NonActive" Color="#FF333333" />
+    <SolidColorBrush x:Key="MahApps.Brushes.AccentBase" Color="#D04085E7" />
+    <SolidColorBrush x:Key="MahApps.Brushes.Accent" Color="#B34085E7" />
+    <SolidColorBrush x:Key="MahApps.Brushes.Accent2" Color="#994085E7" />
+    <SolidColorBrush x:Key="MahApps.Brushes.Accent3" Color="#664085E7" />
+    <SolidColorBrush x:Key="MahApps.Brushes.Accent4" Color="#334085E7" />
+    <SolidColorBrush x:Key="MahApps.Brushes.Highlight" Color="#FF4476BB" />
+    <SolidColorBrush x:Key="MahApps.Brushes.SystemControlBackgroundAccent" Color="#FF4085E7" />
+    <SolidColorBrush x:Key="MahApps.Brushes.SystemControlDisabledAccent" Color="#FF4085E7" />
+    <SolidColorBrush x:Key="MahApps.Brushes.SystemControlForegroundAccent" Color="#FF4085E7" />
+    <SolidColorBrush x:Key="MahApps.Brushes.SystemControlHighlightAccent" Color="#FF4085E7" />
+    <SolidColorBrush x:Key="MahApps.Brushes.SystemControlHighlightAltAccent" Color="#FF4085E7" />
+</ResourceDictionary>

@@ -1,16 +1,16 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 
 namespace LogGrokCore.Controls.TextRender;
 
 public class TextViewSharedFoldingState
 {
     private const int DefaultMaxVisibleLines = 20;
-    private int _cleanupCounter = 0;
 
     private Func<IEnumerable<(int start, int length)>, int, HashSet<int>> _defaultSettingsFactory = CreateDefaultSettings;
-    private Dictionary<int, WeakReference<TextView>> _clientRefs = new();
+    private ConditionalWeakTable<TextView, object> _clientRefs = new();
     
     public HashSet<int>? this[int id]
     {
@@ -48,34 +48,22 @@ public class TextViewSharedFoldingState
     
     private void ResetAllExistingTextViews()
     {
-        foreach (var (_, clientRef) in _clientRefs)
+        foreach (var (textView, _) in _clientRefs)
         {
-            if (clientRef.TryGetTarget(out var textView))
-                textView.ResetFoldingToDefault();
+            textView.ResetFoldingToDefault();
         }
     }
 
     public void Register(TextView textView)
     {
-        _clientRefs[textView.GetHashCode()] = new WeakReference<TextView>(textView);
-        _cleanupCounter++;
-        if (_cleanupCounter % 256 == 0)
-        {
-            CleanupClientRefs();
-        }
+        _clientRefs.AddOrUpdate(textView, textView);
     }
     
     public void Unregister(TextView textView)
     {
-        _clientRefs.Remove(textView.GetHashCode());
+        _clientRefs.Remove(textView);
     }
 
-    private void CleanupClientRefs()
-    {
-        _clientRefs = _clientRefs.Where(c => c.Value.TryGetTarget(out _))
-            .ToDictionary(pair => pair.Key, pair=> pair.Value);
-    }
-    
     private class HierarchicalInterval
     {
         public (int start, int length) Range { get; init; }

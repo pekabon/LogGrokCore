@@ -98,26 +98,22 @@
                                             <Expander IsExpanded="True" BorderThickness="0">
                                                 <Expander.Header>
                                                     <StackPanel Orientation="Horizontal">
-                                                        <TextBox IsReadOnly="True"
-                                                            Text="{Binding Name.Title, Mode=OneWay}" 
-                                                            Background="Transparent"
-                                                            BorderBrush="Transparent"
-                                                            FocusVisualStyle="{x:Null}"
-                                                            FontWeight="Bold"
-                                                            VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Name.Title, Mode=OneWay}"
+                                                                   FontWeight="Bold"
+                                                                   VerticalAlignment="Center" />
                                                         <Button
                                                             Command="{Binding RelativeSource={RelativeSource AncestorType={x:Type listControls:MarkedLinesListView}},
                                                                     Path=DataContext.CopyLinesCommand}"
                                                             CommandParameter="{Binding Name}"
-                                                            Margin="10, 0, 0, 0"
-                                                            Style="{DynamicResource MahApps.Styles.Button.Square.Accent}"
-                                                            BorderThickness="0" Background="Transparent">
+                                                            Margin="8, 0, 0, 0"
+                                                            Style="{DynamicResource Button.Secondary}"
+                                                            VerticalAlignment="Center">
                                                             <StackPanel Orientation="Horizontal">
-                                                                <iconPacks:PackIconMaterial Margin="0" Height="10"
+                                                                <iconPacks:PackIconMaterial Margin="0" Width="16" Height="16"
                                                                     VerticalAlignment="Center"
                                                                     HorizontalAlignment="Center"
                                                                     Kind="ContentCopy" />
-                                                                <TextBlock Text="Copy lines" />
+                                                                <TextBlock Text="Copy lines" VerticalAlignment="Center" />
                                                             </StackPanel>
                                                         </Button>
                                                     </StackPanel>

@@ -7,7 +7,14 @@ namespace LogGrokCore.Data.Index
     internal class IndexedLinesProvider : IIndexedLinesProvider
     {
         private readonly IndexerBase _indexer;
+        private readonly UpdatableValue<IReadOnlyList<List<(IndexKeyNum, int)>>> _countIndices;
         private readonly FilteredCountIndicesProvider<IndexKeyNum> _filteredCountIndicesProvider;
+
+        // The merged sequence is built once per count-index chunk.
+        // A new published counts snapshot or a new chunk invalidates the cached entry.
+        private (IReadOnlyList<List<(IndexKeyNum, int)>> Snapshot,
+            CountIndexItem<IndexKeyNum> CountIndicesItem,
+            IEnumerable<int> Merged)? _cache;
 
         public IndexedLinesProvider(
             IndexerBase indexer, 
@@ -17,6 +24,7 @@ namespace LogGrokCore.Data.Index
             IReadOnlyDictionary<IndexKeyNum, IndexKey> numbersToKeys)
         {
             _indexer = indexer;
+            _countIndices = countIndices;
 
             bool IsKeyExcluded(IndexKeyNum keyNum)
             {
@@ -68,18 +76,33 @@ namespace LogGrokCore.Data.Index
 
         private IEnumerable<int> GetEnumerable(CountIndexItem<IndexKeyNum> countIndicesItem)
         {
-            var startIndices = 
-                countIndicesItem.Counts.ToDictionary(item => item.key, 
+            var snapshot = _countIndices.Value;
+            var cache = _cache;
+            if (cache is null
+                || !ReferenceEquals(cache.Value.Snapshot, snapshot)
+                || !ReferenceEquals(cache.Value.CountIndicesItem, countIndicesItem))
+            {
+                cache = (snapshot, countIndicesItem, BuildEnumerable(countIndicesItem));
+                _cache = cache;
+            }
+
+            return cache.Value.Merged;
+        }
+
+        private IEnumerable<int> BuildEnumerable(CountIndexItem<IndexKeyNum> countIndicesItem)
+        {
+            var startIndices =
+                countIndicesItem.Counts.ToDictionary(item => item.key,
                     item => item.count);
 
             var indices = _filteredCountIndicesProvider.GetAllKeys().Select(key =>
             {
                 var index = _indexer.GetIndex(key);
-               
+
                 return index.GetEnumerableFromIndex(
-                    startIndices.TryGetValue(key, out var startPosition) 
-                        ? startPosition 
-                        : 0); 
+                    startIndices.TryGetValue(key, out var startPosition)
+                        ? startPosition
+                        : 0);
             });
 
             return CollectionUtils.MergeSorted(indices);

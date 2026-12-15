@@ -133,6 +133,8 @@ namespace LogGrokCore
             set => SetAndRaiseIfChanged(ref _isLoading, value);
         }
 
+        public string? LoadError => _logModelFacade.LoadException?.Message;
+
         public ViewBase CustomView => _viewFactory.CreateView(ColumnSettings.ColumnWidths);
 
         public NavigateToLineRequest NavigateToLineRequest { get; } = new();
@@ -154,7 +156,7 @@ namespace LogGrokCore
         {
             var delay = 10;
             IsLoading = true;
-            while (!_logModelFacade.IsLoaded)
+            while (!_logModelFacade.IsLoaded && !_logModelFacade.IsLoadFailed)
             {
                 Lines.UpdateCount();
                 await Task.Delay(delay);
@@ -162,13 +164,16 @@ namespace LogGrokCore
                     delay *= 2;
             }
 
-            Lines.UpdateCount();
+            if (_logModelFacade.IsLoadFailed)
+                InvokePropertyChanged(nameof(LoadError));
+            else
+                Lines.UpdateCount();
             IsLoading = false;
         }
 
         private async void UpdateProgress()
         {
-            while (!_logModelFacade.IsLoaded)
+            while (!_logModelFacade.IsLoaded && !_logModelFacade.IsLoadFailed)
             {
                 await Task.Delay(200);
                 Progress = _logModelFacade.LoadProgress;
@@ -198,7 +203,7 @@ namespace LogGrokCore
         private async void UpdateFilteredCollection()
         {
             var currentItemIndex = CurrentItemIndex;
-            var item = currentItemIndex > 0 && currentItemIndex < Lines.Count ? Lines[currentItemIndex] : null;
+            var item = currentItemIndex >= 0 && currentItemIndex < Lines.Count ? Lines[currentItemIndex] : null;
             var originalLineIndex = (item as LineViewModel)?.Index;
 
             var exclusionsCopy = _filterSettings.Exclusions.ToDictionary(kv 

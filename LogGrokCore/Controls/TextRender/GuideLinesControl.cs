@@ -9,7 +9,7 @@ namespace LogGrokCore.Controls.TextRender;
 
 public class GuideLinesControl : Control, IClippingRectChangesAware
 {
-    private static readonly Brush OutlineBrush = Brushes.Gray;    
+    private Brush OutlineBrush => TryFindResource("FoldGuide") as Brush ?? Brushes.Gray;
     private double _width;
     private readonly HashSet<(double, double)> _renderedLines = new();
 

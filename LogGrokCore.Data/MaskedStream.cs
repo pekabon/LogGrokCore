@@ -31,7 +31,14 @@ namespace LogGrokCore.Data
         public override int Read(byte[] buffer, int offset, int count)
         {
             var read = _stream.Read(buffer, offset, count);
-            XorBuffer(buffer, offset, read, _xorKey);
+            XorBuffer(buffer.AsSpan(offset, read), _xorKey);
+            return read;
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            var read = _stream.Read(buffer);
+            XorBuffer(buffer.Slice(0, read), _xorKey);
             return read;
         }
 
@@ -51,16 +58,19 @@ namespace LogGrokCore.Data
             set => _stream.Position = value;
         }
 
-        private static void XorBuffer(byte[] buffer, int offset, int count, ulong key)
+        private static void XorBuffer(Span<byte> buffer, ulong key)
         {
+            if (buffer.IsEmpty)
+                return;
+
             const int alignSize = sizeof(ulong);
             const int alignMask = alignSize - 1;
             unsafe
             {
                 fixed (byte* dst = buffer)
                 {
-                    var ptr = dst + offset;
-                    var end = ptr + count;
+                    var ptr = dst;
+                    var end = ptr + buffer.Length;
 
                     for (; ptr < end && ((uint)ptr & alignMask) != 0; ++ptr)
                         *ptr ^= (byte)key;

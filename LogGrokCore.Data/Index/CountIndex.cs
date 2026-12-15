@@ -6,20 +6,10 @@ namespace LogGrokCore.Data.Index
    public class CountIndex<TIndex> where TIndex : IIndex<int>
     {
         public const int Granularity = 16384;
-        private ImmutableList<List<(IndexKeyNum, int)>> _counts = ImmutableList<List<(IndexKeyNum, int)>>.Empty;
+        private volatile ImmutableList<List<(IndexKeyNum, int)>> _counts = ImmutableList<List<(IndexKeyNum, int)>>.Empty;
         private readonly IDictionary<IndexKeyNum,TIndex> _indices;
-        private bool _isFinished = false;
 
-        public IReadOnlyList<List<(IndexKeyNum, int)>> Counts
-        {
-            get
-            {
-                if (_isFinished)
-                    return _counts;
-                var counts = _counts.Add(MakeCountsSnapshot());
-                return _isFinished ? _counts : counts;
-            }
-        }
+        public IReadOnlyList<List<(IndexKeyNum, int)>> Counts => _counts;
 
         public CountIndex(IDictionary<IndexKeyNum, TIndex> indices)
         {
@@ -35,7 +25,6 @@ namespace LogGrokCore.Data.Index
         public void Finish(IDictionary<IndexKeyNum, TIndex> indices)
         {
             UpdateCountsSnapshot();
-            _isFinished = true;
         }
 
         private void UpdateCountsSnapshot()

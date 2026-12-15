@@ -15,6 +15,7 @@ namespace LogGrokCore.Diagnostics
       
       private static void OnFirstChanceException(object? _, FirstChanceExceptionEventArgs args)
       {
+          if (!ApplicationSettings.Instance().DebugSettings.LogFirstChanceExceptions) return;
           OnException(args.Exception, "first chance exception");
       }
       

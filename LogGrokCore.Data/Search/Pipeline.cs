@@ -39,10 +39,11 @@ public class Pipeline
         System.Diagnostics.Trace.TraceInformation($"Search({_regex}, {_id}): {message}");
     }
 
-    private async Task StartAsyncTask(Func<Task> action, CancellationToken cancellationToken,
+    private async Task StartAsyncTask(Func<Task> action, CancellationTokenSource cancellationSource,
         [CallerArgumentExpression("action")] string actionExpression = "")
     {
-        await Task.Factory.StartNew(async () =>
+        // Unwrap: the task ends when the worker ends.
+        Task<Task> task = Task.Factory.StartNew(async () =>
         {
             try
             {
@@ -52,7 +53,14 @@ public class Pipeline
             {
                 Trace($"Operation canceled: {actionExpression}.");
             }
-        } , cancellationToken);
+            catch (Exception e)
+            {
+                // A failure goes to the log. Then the other workers stop as after a cancel.
+                System.Diagnostics.Trace.TraceError($"{actionExpression} failed: {e}");
+                cancellationSource.Cancel();
+            }
+        }, cancellationSource.Token);
+        await task.Unwrap();
     }
     
     public async Task StartSearch(
@@ -68,6 +76,9 @@ public class Pipeline
         var encoding = _logModelFacade.LogFile.Encoding;
         var sourceLineIndex = _logModelFacade.LineIndex;
         var sourceIndexer = _logModelFacade.Indexer;
+
+        // Each worker and each consumer gets this token. A failure of one of them cancels all the others.
+        using var cancellationSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         var searchResultsChannel = Channel.CreateBounded<ValueTask<PooledList<int>>>(
             new BoundedChannelOptions(Environment.ProcessorCount)
@@ -93,16 +104,35 @@ public class Pipeline
         var workers = new List<Task>
         {
             StartAsyncTask(() => LoadBuffersWorker(_logModelFacade, progress, 
-                    searchResultsChannel.Writer, searchTasksChannel.Writer, cancellationToken),
-                cancellationToken),
+                    searchResultsChannel.Writer, searchTasksChannel.Writer, cancellationSource.Token),
+                cancellationSource),
             StartAsyncTask(() => ProcessSearchResultsWorker(lineIndex, 
                  sourceIndexer, searchIndexer, searchResultsChannel.Reader, 
-                 processSearchResultsCompletionSource, cancellationToken), cancellationToken)
+                 processSearchResultsCompletionSource, cancellationSource), cancellationSource)
         };
 
         await searchTasksChannel.StartConsumers(async reader =>
-            await SearchInBufferWorker(_regex, sourceLineIndex, encoding, reader, cancellationToken),
-            Environment.ProcessorCount);
+        {
+            try
+            {
+                await SearchInBufferWorker(_regex, sourceLineIndex, encoding, reader, cancellationSource.Token);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // StartConsumers catches a cancel only.
+                System.Diagnostics.Trace.TraceError($"SearchInBufferWorker failed: {e}");
+                cancellationSource.Cancel();
+            }
+        }, Environment.ProcessorCount);
+
+        // The consumers ended. No consumer gets the chunks that are left: release their memory,
+        // and give each result source an empty result.
+        while (searchTasksChannel.Reader.TryRead(out var chunk))
+        {
+            var (memory, _, _, resultSource) = chunk;
+            memory.Dispose();
+            resultSource.SetResult(new PooledList<int>());
+        }
         
         await Task.WhenAll(workers.ToArray());
         await processSearchResultsCompletionSource.Task;
@@ -129,14 +159,26 @@ public class Pipeline
                 var (lastLineOffset, lastLineLength) = sourceLineIndex.GetLine(end);
                 
                 var size = lastLineOffset + lastLineLength - firstLineOffset;
+                if (size > int.MaxValue)
+                    throw new InvalidOperationException(
+                        $"The size of the search chunk is too large: {size} bytes.");
                 var memoryOwner = MemoryPool<byte>.Shared.Rent((int) size);
-
-                _ = stream.Seek(firstLineOffset, SeekOrigin.Begin);
-                _ = stream.Read(memoryOwner.Memory.Span);
-  
                 var source = new ValueTaskSource<PooledList<int>>();
                 var resultTask = new ValueTask<PooledList<int>>(source, 0);
-                await searchTasksChannelWriter.WriteAsync((memoryOwner, current, end, source), cancellationToken);
+
+                try
+                {
+                    _ = stream.Seek(firstLineOffset, SeekOrigin.Begin);
+                    _ = stream.Read(memoryOwner.Memory.Span);
+                    // After this write the memory belongs to a consumer.
+                    await searchTasksChannelWriter.WriteAsync((memoryOwner, current, end, source), cancellationToken);
+                }
+                catch
+                {
+                    // No consumer got this chunk.
+                    memoryOwner.Dispose();
+                    throw;
+                }
                 await resultChannelWriter.WriteAsync(resultTask, cancellationToken);
                 
                 var loadedCount = sourceLineIndex.Count;
@@ -161,22 +203,37 @@ public class Pipeline
         var counter = 0;
         var stringBuffer = _stringPool.Rent(2048);
 
-        await foreach (var (memory, startLine, endLine, resultTaskSource) in searchTasksChannelReader.ReadAllAsync(
-                           cancellationToken))
+        try
         {
-            if (counter == 0)
+            await foreach (var (memory, startLine, endLine, resultTaskSource) in searchTasksChannelReader.ReadAllAsync(
+                               cancellationToken))
             {
-                Trace("SearchInBufferWorker: processing first data");
+                if (counter == 0)
+                {
+                    Trace("SearchInBufferWorker: processing first data");
+                }
+
+                counter++;
+                using (memory)
+                {
+                    PooledList<int>? result = null;
+                    try
+                    {
+                        result = SearchInBufferRegex(regex, memory.Memory, startLine, endLine,
+                            lineIndex, encoding, ref stringBuffer, cancellationToken);
+                    }
+                    finally
+                    {
+                        // Each exit gives the chunk its result: an empty result on a failure.
+                        resultTaskSource.SetResult(result ?? new PooledList<int>());
+                    }
+                }
             }
-
-            counter++;
-            var result = SearchInBufferRegex(regex, memory.Memory, startLine, endLine,
-                lineIndex, encoding, ref stringBuffer, cancellationToken);
-
-            memory.Dispose();
-            resultTaskSource.SetResult(result);
         }
-        _stringPool.Return(stringBuffer);
+        finally
+        {
+            _stringPool.Return(stringBuffer);
+        }
         Trace($"SearchInBufferWorker finished, processed {counter} chunks of data");
     }
 
@@ -204,8 +261,13 @@ public class Pipeline
                 stringBuffer = _stringPool.Rent(charCount);
             }
 
+            var lineOffsetInChunk = currentLineOffset - firstLineOffset;
+            if (lineOffsetInChunk > int.MaxValue)
+                throw new InvalidOperationException(
+                    $"The line offset in the search chunk is too large: {lineOffsetInChunk}.");
+
             var bytes =
-                memorySpan.Slice((int) (currentLineOffset - firstLineOffset), currentLineLength);
+                memorySpan.Slice((int) lineOffsetInChunk, currentLineLength);
                    
             int stringLength;
             unsafe
@@ -239,25 +301,38 @@ public class Pipeline
         SubIndexer searchIndexer,
         ChannelReader<ValueTask<PooledList<int>>> searchResultsChannelReader,
         TaskCompletionSource taskCompletionSource,
-        CancellationToken cancellationToken)
+        CancellationTokenSource cancellationSource)
     {
         Trace("ProcessSearchResultsWorker started");
 
-        await foreach (var searchResult in searchResultsChannelReader.ReadAllAsync(cancellationToken))
+        try
         {
-            using var result = await searchResult;
-            if (result.Count == 0)
-                continue;
-            
-            foreach (var index in result)
+            await foreach (var searchResult in searchResultsChannelReader.ReadAllAsync(cancellationSource.Token))
             {
-                var indexKeyNum = sourceIndexer.GetIndexKeyNum(index);
-                var currentSearchResultLineNumber = lineIndex.Add(index);
-                searchIndexer.Add(indexKeyNum, currentSearchResultLineNumber);
+                using var result = await searchResult;
+                if (result.Count == 0)
+                    continue;
+            
+                foreach (var index in result)
+                {
+                    var indexKeyNum = sourceIndexer.GetIndexKeyNum(index);
+                    var currentSearchResultLineNumber = lineIndex.Add(index);
+                    searchIndexer.Add(indexKeyNum, currentSearchResultLineNumber);
+                }
             }
         }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceError($"ProcessSearchResultsWorker failed: {e}");
+            // A failure stops the pipeline.
+            cancellationSource.Cancel();
+        }
+        finally
+        {
+            // Set the completion on each exit: StartSearch waits for it.
+            taskCompletionSource.SetResult();
+        }
         
-        taskCompletionSource.SetResult();
         Trace("ProcessSearchResultsWorker finished");
     }
-}
+}

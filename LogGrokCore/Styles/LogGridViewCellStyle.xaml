@@ -8,10 +8,9 @@
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="LogViewContextMenu.xaml"/>
     </ResourceDictionary.MergedDictionaries>    
-    <SolidColorBrush x:Key="Selection" Color="SteelBlue" Opacity="0.5"></SolidColorBrush>
     <Style TargetType="textRender:TextView">
         <Style.Setters>
-            <Setter Property="SelectionBrush" Value="{StaticResource Selection}"/>
+            <Setter Property="SelectionBrush" Value="{DynamicResource Selection}"/>
             <Setter Property="ContextMenu" Value="{StaticResource LogViewContextMenu}"/>
         </Style.Setters>
     </Style>

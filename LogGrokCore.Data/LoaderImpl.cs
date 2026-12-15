@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Buffers;
 using System.IO;
-using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -23,26 +22,25 @@ namespace LogGrokCore.Data
             var isInCrLfs = false;
             var crLength = cr.Length;
 
-            var firstBytes = new[] { cr[0], lf[0] };
+            var searchValues = SearchValues.Create(stackalloc byte[] { cr[0], lf[0] });
             var isIsSingleByteCrLf = cr.Length == 1 && lf.Length == 1; 
             
             var lineStartFromCurrentDataOffset = 0;
 
             var buffer = ArrayPool<byte>.Shared.Rent(_bufferSize);
             var bufferSize = _bufferSize;
-            var (rPattern, nPattern, minusPattern, andPattern) = GetPatterns(cr, lf);
             
             try
             {
                 var dataOffsetFromBufferStart = 0;
-                long streamPosition = 0;
+                long streamPosition = stream.Position;
                 long bufferStartPosition;
                 while (!cancellationToken.IsCancellationRequested)
                 {
                     bufferStartPosition = streamPosition - dataOffsetFromBufferStart;
                     var data = buffer.AsSpan(dataOffsetFromBufferStart,
                         bufferSize - dataOffsetFromBufferStart);
-                    var bytesRead = stream.Read(data);
+                    var (bytesRead, isEndOfStream) = ReadToEndOrFull(data);
                     streamPosition += bytesRead;
 
                     while (true)
@@ -52,7 +50,7 @@ namespace LogGrokCore.Data
                         {
                             if (!isInCrLfs)
                             {
-                                var crlfPosition = data.Slice(i).IndexOfAny(firstBytes);
+                                var crlfPosition = data.Slice(i).IndexOfAny(searchValues);
                                 if (crlfPosition < 0)
                                 {
                                     break;
@@ -88,7 +86,7 @@ namespace LogGrokCore.Data
                         var lineOffsetFromBufferStart =
                             dataOffsetFromBufferStart + lineStartFromCurrentDataOffset;
 
-                        if (bytesRead < data.Length)
+                        if (isEndOfStream)
                         {
                             var bufferEndOffset = bytesRead + dataOffsetFromBufferStart;
                             FinishProcessing(lineOffsetFromBufferStart, bufferEndOffset, stream.Position);
@@ -135,7 +133,7 @@ namespace LogGrokCore.Data
                             lineOffsetFromBufferStart_ - dataOffsetFromBufferStart;
 
                         data = newBuffer.AsSpan(dataOffsetFromBufferStart, bufferSize);
-                        bytesRead = stream.Read(data);
+                        (bytesRead, isEndOfStream) = ReadToEndOrFull(data);
                         streamPosition += bytesRead;
 
                         bufferSize *= 2;
@@ -143,6 +141,23 @@ namespace LogGrokCore.Data
                     }
                 }
             
+                // A stream can return fewer bytes than requested at each read.
+                // Read until the requested range is full or the stream ends.
+                (int bytesRead, bool isEndOfStream) ReadToEndOrFull(Span<byte> span)
+                {
+                    var totalBytesRead = 0;
+                    while (span.Length > 0)
+                    {
+                        var read = stream.Read(span);
+                        if (read == 0)
+                            return (totalBytesRead, true);
+                        totalBytesRead += read;
+                        span = span.Slice(read);
+                    }
+
+                    return (totalBytesRead, false);
+                }
+
                 void FinishProcessing(int lastLineOffsetFromBufferStart, int bufferEndOffset, long totalBytesRead)
                 {
                     _lineDataConsumer.AddLineData(
@@ -158,35 +173,6 @@ namespace LogGrokCore.Data
             {
                 ArrayPool<byte>.Shared.Return(buffer);
             }
-        }
-
-        private (ulong rPattern, ulong nPattern, ulong minusPattern, ulong andPattern) 
-            GetPatterns(ReadOnlySpan<byte> r, ReadOnlySpan<byte> n)
-        {
-            ulong ToLongBe(byte[] value)
-            {
-                return BitConverter.ToUInt64(value.Reverse().ToArray(), value.Length - sizeof(ulong));
-            }
-            
-            var patternLength = r.Length;
-            
-            var rPattern = new byte[8];
-            var nPattern = new byte[8];
-            var minusPattern = new byte[8];
-            var andPattern = new byte[8];
-            
-            for (var idx = 0; idx < 8; idx += patternLength)
-            {
-                r.CopyTo(rPattern.AsSpan(idx));
-                n.CopyTo(nPattern.AsSpan(idx));
-                minusPattern[idx + patternLength - 1] = 0x01;
-                andPattern[idx] = 0x80;
-            }
-
-            return (BitConverter.ToUInt64(rPattern, 0), 
-                    BitConverter.ToUInt64(nPattern, 0), 
-                    ToLongBe(minusPattern),
-                    ToLongBe(andPattern));
         }
     }
 }

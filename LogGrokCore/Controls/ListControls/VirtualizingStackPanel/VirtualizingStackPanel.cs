@@ -15,6 +15,9 @@ namespace LogGrokCore.Controls.ListControls.VirtualizingStackPanel
         private List<VisibleItem> _visibleItems = new();
         private readonly Stack<ListViewItem> _recycled = new();
 
+        // Maps an item index to its visible element. Kept in sync with _visibleItems.
+        private readonly Dictionary<int, VisibleItem> _visibleItemsByIndex = new();
+
         private Size _viewPort;
         private Size _extent;
         private Point _offset;
@@ -29,13 +32,23 @@ namespace LogGrokCore.Controls.ListControls.VirtualizingStackPanel
                 if (ItemsControl.GetItemsOwner(this)?.ItemsSource is not IGrowingCollection newItems ||
                     currentItems == newItems) return;
 
-                currentItems = newItems;
-                currentItems.CollectionGrown += _ => InvalidateMeasure();
-                currentItems.SourceChanged += () =>
+                if (currentItems != null)
                 {
-                    _selection.Clear();
-                    InvalidateMeasure();
-                };
+                    currentItems.CollectionGrown -= OnCollectionGrown;
+                    currentItems.SourceChanged -= OnSourceChanged;
+                }
+
+                currentItems = newItems;
+                currentItems.CollectionGrown += OnCollectionGrown;
+                currentItems.SourceChanged += OnSourceChanged;
+            }
+
+            void OnCollectionGrown(int itemCount) => InvalidateMeasure();
+
+            void OnSourceChanged()
+            {
+                _selection.Clear();
+                InvalidateMeasure();
             }
 
             Loaded += (_, _) =>
@@ -127,13 +140,17 @@ namespace LogGrokCore.Controls.ListControls.VirtualizingStackPanel
             var startOffset = firstVisibleItemIndex - verticalOffset;
             
             if (InternalChildren.Count == 0)
+            {
                 _visibleItems.Clear();
-            
+                _visibleItemsByIndex.Clear();
+            }
+
             var (newVisibleItems, itemsToRecycle) =
                 GenerateItemsDownWithRelativeOffset(
                     startOffset, firstVisibleItemIndex, availableSize.Height, _visibleItems);
 
             _visibleItems = newVisibleItems;
+            RebuildIndexMap();
 
             RecycleItems(itemsToRecycle);
             UpdateSelection();
@@ -146,6 +163,14 @@ namespace LogGrokCore.Controls.ListControls.VirtualizingStackPanel
                 uiElement.Visibility = Visibility.Collapsed;
                 _recycled.Push(uiElement);
             }
+        }
+
+        private void RebuildIndexMap()
+        {
+            _visibleItemsByIndex.Clear();
+            foreach (var visibleItem in _visibleItems)
+                if (!_visibleItemsByIndex.ContainsKey(visibleItem.Index))
+                    _visibleItemsByIndex.Add(visibleItem.Index, visibleItem);
         }
 
         private (List<VisibleItem> newVisibleItems, List<VisibleItem> newItemsToRecycle)
@@ -162,14 +187,14 @@ namespace LogGrokCore.Controls.ListControls.VirtualizingStackPanel
             while ((currentOffset == null || currentOffset < heightToBuild) && currentIndex < Items.Count)
             {
                 var index = currentIndex;
-                var currentItem =
-                    currentVisibleItems.Search(current =>
-                        current.Index == index && current is { Element: ContentControl contentControl }
-                                               && (contentControl.Content?.Equals(Items[index]) ?? false));
+                var isItemVisible =
+                    _visibleItemsByIndex.TryGetValue(index, out var foundItem)
+                    && foundItem is { Element: ContentControl contentControl }
+                    && (contentControl.Content?.Equals(Items[index]) ?? false);
 
                 ListViewItem? itemToAdd;
-                
-                if (currentItem is {} foundItem)
+
+                if (isItemVisible)
                 {
                     oldItems.Remove(foundItem);
                     itemToAdd = foundItem.Element;
@@ -367,8 +392,10 @@ namespace LogGrokCore.Controls.ListControls.VirtualizingStackPanel
                 if (newItem != null)
                 {
                     var itemHeight = newItem.DesiredSize.Height;
-                    _visibleItems.Add(new VisibleItem(newItem, currentIndex, currentOffset - itemHeight,
-                        currentOffset));
+                    var newVisibleItem = new VisibleItem(newItem, currentIndex, currentOffset - itemHeight,
+                        currentOffset);
+                    _visibleItems.Add(newVisibleItem);
+                    _visibleItemsByIndex[currentIndex] = newVisibleItem;
                     currentOffset -= itemHeight;
                     continue;
                 }
@@ -432,7 +459,9 @@ namespace LogGrokCore.Controls.ListControls.VirtualizingStackPanel
                 if (newItem != null)
                 {
                     var itemHeight = newItem.DesiredSize.Height;
-                    _visibleItems.Add(new VisibleItem(newItem, currentIndex, currentOffset, currentOffset + itemHeight));
+                    var newVisibleItem = new VisibleItem(newItem, currentIndex, currentOffset, currentOffset + itemHeight);
+                    _visibleItems.Add(newVisibleItem);
+                    _visibleItemsByIndex[currentIndex] = newVisibleItem;
                     currentOffset += itemHeight;
                     continue;
                 }

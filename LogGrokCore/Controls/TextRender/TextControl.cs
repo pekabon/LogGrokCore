@@ -58,9 +58,8 @@ public class TextControl : Control
 
         if (highlightGeometries != null)
         {
-            drawingContext.DrawGeometry(Brushes.Moccasin,
-                new Pen(Brushes.Moccasin, 0),
-                highlightGeometries);
+            var highlightBrush = TryFindResource("SearchHighlight") as Brush ?? Brushes.Moccasin;
+            drawingContext.DrawGeometry(highlightBrush, null, highlightGeometries);
         }
 
         var selectionGeometries = GetSelectionGeometries(textLines);
@@ -305,34 +304,13 @@ public class TextControl : Control
     {
         var (lineNumber, position) = GetTextPosition(point, textLines);
         var (line, _) = textLines[lineNumber];
-        var (start, length) = GetWordSelectionRange(line.Text, position);
-        line.SetSelection(start, length);
+        var (start, length) = TextOperations.GetWordSelectionRange(line.Text, position);
+        if (length == 0)
+            line.ResetSelection();
+        else
+            line.SetSelection(start, length);
         InvalidateVisual();
         _textView.SelectedText = line.Text.Span.Slice(start, length).ToString();
-    }
-
-    private static (int start, int length) GetWordSelectionRange(StringRange lineText, int position)
-    {
-        var span = lineText.Span;
-        var left = position;
-
-        bool IsWordPart(char ch) => ch == '_' || char.IsLetterOrDigit(ch);
-
-        while (left > 0 && IsWordPart(span[left - 1]))
-        {
-            left--;
-        }
-
-        if (position >= span.Length)
-            return (left, span.Length - left);
-
-        var right = position;
-        while (right < span.Length - 1 && IsWordPart(span[right + 1]))
-        {
-            right++;
-        }
-
-        return (left, right - left + 1);
     }
 
     protected override void OnMouseUp(MouseButtonEventArgs e)

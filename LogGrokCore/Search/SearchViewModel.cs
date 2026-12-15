@@ -1,7 +1,10 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Windows.Input;
@@ -11,9 +14,10 @@ using LogGrokCore.Controls;
 namespace LogGrokCore.Search
 {
     // ReSharper disable once ClassNeverInstantiated.Global
-    public class SearchViewModel : ViewModelBase, IDataErrorInfo
+    public class SearchViewModel : ViewModelBase, IDataErrorInfo, IDisposable
     {
         private readonly Func<SearchPattern, SearchDocumentViewModel> _searchDocumentViewModelFactory;
+        private readonly HashSet<SearchDocumentViewModel> _trackedDocuments = new();
         private string _textToSearch = string.Empty;
         private  bool _isCaseSensitive = SearchPattern.Empty.IsCaseSensitive;
         private bool _useRegex = SearchPattern.Empty.UseRegex;
@@ -41,12 +45,12 @@ namespace LogGrokCore.Search
                 };
                 
             ClearSearchCommand = new DelegateCommand(ClearSearch);
-            CloseDocumentCommand = DelegateCommand.Create<SearchDocumentViewModel>(CloseDocument);
             AddNewSearchCommand = new DelegateCommand(() => AddNewSearch(_searchPattern.Clone()));
             SearchTextCommand = new DelegateCommand(SearchText, text => !string.IsNullOrEmpty(text as string));
             Activate = new DelegateCommand(() => SetFocusRequest.Invoke());
 
             Documents = new ObservableCollection<SearchDocumentViewModel>();
+            Documents.CollectionChanged += OnDocumentsCollectionChanged;
             _searchAutocompleteCache = searchAutocompleteCache;
         }
         public event Action<int>? CurrentLineChanged;
@@ -118,11 +122,9 @@ namespace LogGrokCore.Search
 
         public ICommand Activate { get; }
         
-        public ICommand SearchTextCommand { get; set; }
+        public ICommand SearchTextCommand { get; }
 
         public ICommand ClearSearchCommand { get; }
-
-        public ICommand CloseDocumentCommand { get; }
 
         public ICommand AddNewSearchCommand { get; }
 
@@ -174,9 +176,10 @@ namespace LogGrokCore.Search
             {
                 if (CurrentDocument != null)
                 {
-                    CurrentDocument.Dispose();
-                    Documents.Remove(CurrentDocument);
+                    var document = CurrentDocument;
                     CurrentDocument = null;
+                    if (!Documents.Remove(document))
+                        document.Dispose();
                 }
                 
                 return;
@@ -200,13 +203,78 @@ namespace LogGrokCore.Search
             CommitSearchPatternImmediately(TextToSearch, IsCaseSensitive, UseRegex);
         }
 
-        private void CloseDocument(SearchDocumentViewModel searchDocumentViewModel)
+        private void OnDocumentsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
         {
-            searchDocumentViewModel.Dispose();
-            if (Documents.Count != 0) return;
-            CommitSearchPatternImmediately(string.Empty, IsCaseSensitive, UseRegex);
-            TextToSearch = string.Empty;
+            switch (e.Action)
+            {
+                case NotifyCollectionChangedAction.Add:
+                    TrackDocuments(e.NewItems);
+                    break;
+                case NotifyCollectionChangedAction.Remove:
+                    DisposeDocuments(e.OldItems);
+                    if (Documents.Count == 0)
+                        ResetSearchState();
+                    break;
+                case NotifyCollectionChangedAction.Replace:
+                    DisposeDocuments(e.OldItems);
+                    TrackDocuments(e.NewItems);
+                    break;
+                case NotifyCollectionChangedAction.Reset:
+                    foreach (var document in _trackedDocuments.Where(d => !Documents.Contains(d)).ToArray())
+                    {
+                        DisposeDocument(document);
+                    }
+                    TrackDocuments(Documents);
+                    if (Documents.Count == 0)
+                        ResetSearchState();
+                    break;
+            }
+        }
+
+        private void TrackDocuments(IList? addedDocuments)
+        {
+            if (addedDocuments == null)
+                return;
+            foreach (var item in addedDocuments)
+            {
+                if (item is SearchDocumentViewModel document)
+                    _trackedDocuments.Add(document);
+            }
+        }
+
+        private void DisposeDocuments(IList? removedDocuments)
+        {
+            if (removedDocuments == null)
+                return;
+            foreach (var item in removedDocuments)
+            {
+                if (item is SearchDocumentViewModel document)
+                    DisposeDocument(document);
+            }
+        }
+
+        private void DisposeDocument(SearchDocumentViewModel document)
+        {
+            if (!_trackedDocuments.Remove(document))
+                return;
+            document.Dispose();
+        }
+
+        private void ResetSearchState()
+        {
             CurrentDocument = null;
+            TextToSearch = string.Empty;
+            if (!_searchPattern.IsEmpty)
+                CommitSearchPatternImmediately(string.Empty, IsCaseSensitive, UseRegex);
+        }
+
+        public void Dispose()
+        {
+            Documents.CollectionChanged -= OnDocumentsCollectionChanged;
+            foreach (var document in _trackedDocuments.ToArray())
+            {
+                DisposeDocument(document);
+            }
         }
 
         private void AddNewSearch(SearchPattern searchPattern)

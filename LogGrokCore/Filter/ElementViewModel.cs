@@ -18,6 +18,11 @@ namespace LogGrokCore.Filter
             } 
         }
 
+        public void RefreshIsActive()
+        {
+            InvokePropertyChanged(nameof(IsActive));
+        }
+
         public int Percent
         {
             get
@@ -56,7 +61,6 @@ namespace LogGrokCore.Filter
 
             _componentIndex = componentIndex;
             _filterSettings = filterSettings;
-            _filterSettings.ExclusionsChanged += () => InvokePropertyChanged(nameof(IsActive));
             _percentGetter = percentGetter;
         }
     }

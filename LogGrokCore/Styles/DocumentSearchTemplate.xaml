@@ -17,8 +17,6 @@
         <ResourceDictionary Source="LogViewContextMenu.xaml"/>
         <ResourceDictionary Source="../Resources/Icons.xaml" />
         <ResourceDictionary Source="pack://application:,,,/MahApps.Metro;component/styles/controls.xaml" />
-        <ResourceDictionary Source="pack://application:,,,/MahApps.Metro;component/styles/themes/light.blue.xaml" />
-        <ResourceDictionary Source="pack://application:,,,/AvalonDock.Themes.Metro;component/Theme.xaml" />
     </ResourceDictionary.MergedDictionaries>
     <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
     <ActivateCommandLayoutItemFromLayoutModelConverter x:Key="ActivateCommandLayoutItemFromLayoutModelConverter" />
@@ -82,12 +80,13 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <ContentControl Grid.ColumnSpan="4"
-                            Margin="0,0,0,5" />
+                            Margin="0,0,0,8" />
             <ToggleButton Grid.Row="0" Grid.Column="0"
-                          Margin="0,0,2,0"
+                          Margin="0,0,8,0"
+                          Width="28"
+                          Height="28"
                           HorizontalContentAlignment="Center"
                           VerticalContentAlignment="Center"
-                          BorderThickness="0"
                           IsChecked="{Binding IsCaseSensitive}"
                           Style="{StaticResource SearchOptionToggleButtonStyle}"
                           ToolTip="Match case">
@@ -99,10 +98,11 @@
             </ToggleButton>
             <ToggleButton Grid.Row="0"
                           Grid.Column="1"
-                          Margin="0,0,2,0"
+                          Margin="0,0,8,0"
+                          Width="28"
+                          Height="28"
                           HorizontalContentAlignment="Center"
                           VerticalContentAlignment="Center"
-                          BorderThickness="0"
                           IsChecked="{Binding UseRegex}"
                           Style="{StaticResource SearchOptionToggleButtonStyle}"
                           ToolTip="Use Regular Expressions">
@@ -114,6 +114,10 @@
             </ToggleButton>
             <TextBox Grid.Row="0"
                      Grid.Column="2"
+                     Height="28"
+                     MinHeight="28"
+                     Padding="8,0"
+                     VerticalContentAlignment="Center"
                      Text="{Binding TextToSearch,
                                         UpdateSourceTrigger=PropertyChanged,
                                         NotifyOnValidationError=True,
@@ -132,6 +136,7 @@
                 </TextBox.InputBindings>
                 <TextBox.Style>
                     <Style BasedOn="{StaticResource MahApps.Styles.TextBox}" TargetType="{x:Type TextBox}">
+                        <Setter Property="mahapps:ControlsHelper.CornerRadius" Value="6" />
                         <Setter Property="mahapps:TextBoxHelper.ClearTextButton" Value="True" />
                         <Style.Triggers>
                             <Trigger Property="mahapps:TextBoxHelper.HasText" Value="False">
@@ -156,10 +161,8 @@
 
             <DockingManager avalonDockExtensions:BindingBehavior.CurrentDocument="{Binding CurrentDocument}"
                                        avalonDockExtensions:BindingBehavior.DocumentsSource="{Binding Documents}"
-                                       avalonDockExtensions:BindingBehavior.OnDocumentCloseCommand="{Binding CloseDocumentCommand}"
                                        avalonDockExtensions:BindingBehavior.DocumentViewTemplate="{StaticResource SearchDocumentViewTemplate}">
 
-                <!-- localBehaviors:BindingBehavior.OnDocumentCloseCommand="{Binding CloseDocument}" -->
                 <DockingManager.LayoutItemContainerStyle>
                     <Style TargetType="{x:Type LayoutItem}">
                         <Setter Property="Title" Value="{Binding Model.Content.Title}" />
@@ -179,14 +182,14 @@
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="*" />
                                         </Grid.RowDefinitions>
-                                        <Border Grid.Row="0" Grid.RowSpan="2" Background="#00FFFFFF" />
+                                        <Border Grid.Row="0" Grid.RowSpan="2" Background="Transparent" />
                                         <Grid Grid.Row="0" ZIndex="1">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <Button Margin="5"
+                                            <Button Margin="8"
                                                     Command="{Binding AddNewSearchCommand}"
                                                     IsTabStop="False"
                                                     Style="{StaticResource MahApps.Styles.Button.Chromeless}">

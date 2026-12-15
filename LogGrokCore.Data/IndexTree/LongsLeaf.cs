@@ -21,10 +21,15 @@ namespace LogGrokCore.Data.IndexTree
 
         public LongsLeaf? Add(long value, int valueIndex)
         {
-            if (_storage.Count < Capacity)
+            if (Next == null && _storage.Count < Capacity && TryGetDelta(value, out var delta))
             {
-                _storage.Add((int)(value - _firstValue));
+                _storage.Add(delta);
                 return null;
+            }
+
+            if (Next == null && _storage.Count < Capacity)
+            {
+                _storage.TrimExcess();
             }
 
             Next = new LongsLeaf(value, valueIndex);
@@ -51,7 +56,14 @@ namespace LogGrokCore.Data.IndexTree
 
         public override (int index, LongsLeaf leaf) FindByValue(long value)
         {
-            var index = _storage.BinarySearch((int) (value - _firstIndex));
+            if (!TryGetDelta(value, out var delta))
+            {
+                return value < _firstValue
+                    ? (_firstIndex, this)
+                    : (_firstIndex + _storage.Count, this);
+            }
+
+            var index = _storage.BinarySearch(delta);
             return (_firstIndex + (index >= 0 ? index : ~index), this);
         }
 
@@ -59,13 +71,39 @@ namespace LogGrokCore.Data.IndexTree
         {
             foreach (var value in _storage)
             {
-                yield return _firstIndex + value;
+                yield return _firstValue + value;
             }
         }
 
         IEnumerator IEnumerable.GetEnumerator()
         {
             return GetEnumerator();
+        }
+
+        private bool TryGetDelta(long value, out int delta)
+        {
+            if (value >= _firstValue)
+            {
+                var diff = unchecked((ulong)value - (ulong)_firstValue);
+                if (diff <= int.MaxValue)
+                {
+                    delta = (int)diff;
+                    return true;
+                }
+
+                delta = 0;
+                return false;
+            }
+
+            var negativeDiff = unchecked((ulong)_firstValue - (ulong)value);
+            if (negativeDiff <= (ulong)int.MaxValue + 1UL)
+            {
+                delta = unchecked((int)(0UL - negativeDiff));
+                return true;
+            }
+
+            delta = 0;
+            return false;
         }
     }
 }
